@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BGSG — Production Report Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  :root{
+    --bg:#f6f1e6; --sidebar-bg:#fffdf8; --card:#ffffff; --card2:#f4eee1; --border:#e6dcc8;
+    --text:#33291c; --muted:#8c8170; --accent:#c1651f; --accent-soft:#f3e3d2;
+    --green:#3f8b5c; --amber:#b8791f; --red:#b6483c;
+    --u1:#3f6fb0; --u2:#3f8b5c; --u3:#8a5aa8;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);}
+  header{padding:20px 32px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+  header h1{margin:0 0 4px;font-size:22px;font-weight:700;}
+  header p{margin:0;color:var(--muted);font-size:13px;}
+  .conn-status{font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;margin-top:2px;}
+  .conn-status.ok{background:rgba(63,139,92,.14);color:var(--green);}
+  .conn-status.connecting{background:rgba(184,121,31,.15);color:var(--amber);}
+  .conn-status.error{background:rgba(182,72,60,.14);color:var(--red);}
+
+  .body-row{display:flex;align-items:flex-start;}
+
+  /* ---------- SIDEBAR ---------- */
+  .sidebar{width:220px;flex-shrink:0;background:var(--sidebar-bg);border-right:1px solid var(--border);
+    padding:14px 0;position:relative;min-height:calc(100vh - 78px);}
+  .side-item{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;
+    color:var(--text);font-size:13.5px;font-weight:600;cursor:pointer;margin:2px 10px;user-select:none;}
+  .side-item:hover{background:var(--accent-soft);}
+  .side-item.active{background:var(--accent-soft);color:var(--accent);}
+  .side-icon{width:18px;text-align:center;font-size:14px;}
+  .chev{margin-left:auto;color:var(--muted);font-size:13px;}
+
+  #flyout-overlay{display:none;position:fixed;inset:0;background:rgba(50,38,18,.14);z-index:40;}
+
+  .flyout{position:absolute;width:300px;background:var(--card);border:1px solid var(--border);
+    border-radius:14px;box-shadow:0 16px 34px rgba(60,45,20,.18);padding:18px;z-index:50;display:none;}
+  .flyout.show{display:block;}
+  .fy-head{display:flex;gap:10px;align-items:flex-start;margin-bottom:4px;}
+  .fy-icon{font-size:20px;}
+  .fy-title{font-weight:700;font-size:15px;}
+  .fy-desc{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4;}
+  .fy-link{font-size:12.5px;color:var(--accent);font-weight:700;margin-top:10px;display:inline-block;cursor:pointer;}
+  .fy-link:hover{text-decoration:underline;}
+  .flyout hr{border:none;border-top:1px solid var(--border);margin:14px 0 10px;}
+  .fy-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;font-weight:700;}
+  .fy-page{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;
+    font-size:13.5px;font-weight:600;color:var(--text);}
+  .fy-page:hover{background:var(--accent-soft);}
+  .fy-page-icon{width:18px;text-align:center;color:var(--accent);font-size:13px;}
+  .fy-arrow{margin-left:auto;color:var(--muted);font-size:12px;}
+
+  /* ---------- MAIN ---------- */
+  main{flex:1;padding:24px 32px 60px;max-width:1300px;}
+  .panel{display:none;}
+  .panel.active{display:block;}
+  .banner{background:#fff6df;border:1px solid #eccf8a;color:#8a6a12;font-size:13px;padding:10px 16px;
+    border-radius:8px;margin-bottom:20px;line-height:1.5;}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:24px;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;}
+  .card .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;}
+  .card .val{font-size:26px;font-weight:700;}
+  .card .sub{font-size:12px;color:var(--muted);margin-top:4px;}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden;font-size:13.5px;
+    box-shadow:0 1px 2px rgba(60,45,20,.05);}
+  thead th{background:var(--card2);color:var(--muted);text-align:left;font-size:11px;text-transform:uppercase;
+    letter-spacing:.03em;padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap;}
+  tbody td{padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:#faf5e8;}
+  tr.unit-head td{background:var(--card2);font-weight:700;font-size:12px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.04em;padding:6px 12px;}
+  tr.total-row td{font-weight:700;background:var(--card2);border-top:2px solid var(--border);}
+  tr.empty-row td{color:var(--muted);text-align:center;padding:22px;white-space:normal;}
+  input.qty-input{width:100px;background:#ffffff;border:1px solid var(--border);color:var(--text);
+    border-radius:6px;padding:6px 8px;font-size:13.5px;}
+  input.qty-input:focus{outline:none;border-color:var(--accent);}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;}
+  .pill.good{background:rgba(63,139,92,.14);color:var(--green);}
+  .pill.warn{background:rgba(184,121,31,.15);color:var(--amber);}
+  .pill.bad{background:rgba(182,72,60,.14);color:var(--red);}
+  .pill.none{background:rgba(140,129,112,.12);color:var(--muted);}
+  .table-wrap{overflow-x:auto;border-radius:12px;}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:20px;background:var(--card);border-top:1px solid var(--border);}
+  .reset-btn{background:var(--card2);border:1px solid var(--border);color:var(--muted);font-size:12px;
+    padding:6px 12px;border-radius:6px;cursor:pointer;float:right;margin-top:-4px;}
+  .reset-btn:hover{color:var(--text);border-color:var(--accent);}
+
+  .entry-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:18px;}
+  .entry-card h3{margin:0 0 14px;font-size:14px;display:flex;align-items:center;gap:8px;}
+  .form-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:130px;}
+  .field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;}
+  .field select, .field input{background:#ffffff;border:1px solid var(--border);color:var(--text);
+    border-radius:6px;padding:8px 10px;font-size:13.5px;min-width:130px;}
+  .field select:focus, .field input:focus{outline:none;border-color:var(--accent);}
+  .field input[readonly]{background:#f2ecdd;color:var(--muted);cursor:not-allowed;}
+  .field-btns{display:flex;gap:8px;}
+  .primary-btn{background:var(--accent);border:none;color:#fff;font-size:13.5px;font-weight:600;
+    padding:9px 18px;border-radius:6px;cursor:pointer;}
+  .primary-btn:hover{opacity:.9;}
+  .ghost-btn{background:none;border:1px solid var(--border);color:var(--muted);font-size:13.5px;
+    padding:9px 16px;border-radius:6px;cursor:pointer;}
+  .ghost-btn:hover{color:var(--text);}
+  .row-btn{background:none;border:1px solid var(--border);color:var(--muted);font-size:12px;
+    padding:4px 10px;border-radius:5px;cursor:pointer;margin-right:6px;}
+  .row-btn:hover{color:var(--text);border-color:var(--accent);}
+  .row-btn.danger:hover{color:var(--red);border-color:var(--red);}
+  .count-note{color:var(--muted);font-size:12px;margin:6px 2px 14px;}
+  .unit-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;text-transform:uppercase;
+    letter-spacing:.03em;color:#fff;}
+  .filter-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;background:var(--card);
+    border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:18px;}
+  .filter-summary{font-size:12.5px;color:var(--muted);margin-left:4px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>BGSG — Production Report Dashboard</h1>
+    <p>See how our factory is running — live Planned vs Actual tracking across Unit 1 / 2 / 3</p>
+  </div>
+  <span class="conn-status connecting" id="conn-status">Connecting…</span>
+</header>
+
+<div id="flyout-overlay"></div>
+
+<div class="body-row">
+  <nav class="sidebar" id="sidebar"></nav>
+
+  <main>
+    <div class="panel active" id="panel-dashboard">
+      <div class="banner">
+        Planned and Actual are both calculated automatically from the rows logged on each machine's own page — every row has its own Planned field right next to Actual, so nothing here needs typing directly. <strong>Board Plant, Corrugation and Sheater</strong> are tracked by <strong>Weight (kg)</strong> instead of piece count; every other machine is tracked by Quantity — so unit and grand totals are shown as separate Quantity and Weight rows/lines rather than one blended number.
+      </div>
+
+      <div class="filter-bar">
+        <div class="field">
+          <label>View</label>
+          <select id="filter-mode">
+            <option value="all">All Time</option>
+            <option value="date">Specific Date</option>
+            <option value="month">Specific Month</option>
+          </select>
+        </div>
+        <div class="field" id="filter-date-field" style="display:none;">
+          <label>Date</label>
+          <input type="date" id="filter-date-input">
+        </div>
+        <div class="field" id="filter-month-field" style="display:none;">
+          <label>Month</label>
+          <input type="month" id="filter-month-input">
+        </div>
+        <div class="field field-btns">
+          <button type="button" class="ghost-btn" id="filter-reset-btn">Reset filter</button>
+        </div>
+        <span class="filter-summary" id="filter-summary">Showing: All Time</span>
+      </div>
+
+      <div class="cards" id="unit-cards"></div>
+      <div class="table-wrap">
+        <table id="machine-table">
+          <thead><tr><th>Unit</th><th>Machine</th><th>Planned QTY</th><th>Actual QTY</th><th>Match %</th></tr></thead>
+          <tbody id="machine-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-scrap"></div>
+
+    <div id="machine-panels"></div>
+  </main>
+</div>
+
+<footer>Aug 2026 entries for Corrugation, Sheater and Pasting were pre-loaded from the uploaded Unit 2 file. Add the rest from each machine's page in the sidebar — everything is saved in this browser and rolls up automatically.</footer>
+
+<script>
+/* ================= MACHINE CONFIG (mirrors each Excel sheet) ================= */
+const MACHINES = [
+  { key:"board_plant", unit:1, label:"Board Plant", qtyField:"total_weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"paper_quality", label:"Paper Quality", type:"text"},
+      {key:"quantity", label:"Quantity (as per counter)", type:"number", required:true},
+      {key:"per_sheet_weight", label:"Per Sheet Weight", type:"number"},
+      {key:"total_weight", label:"Total Weight", type:"number", computed:true},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[] },
+
+  { key:"rs4", unit:1, label:"Rs4", qtyField:"qty",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"stage_name", label:"Stage Name", type:"text"},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"colour_count", label:"Colour Count", type:"text"},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"stitching", unit:1, label:"Stitching", qtyField:"box_quantity",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_pin", label:"No. of Pin", type:"text"},
+      {key:"box_quantity", label:"Box Quantity", type:"number", required:true},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"corrugation", unit:2, label:"Corrugation", qtyField:"weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"client_name", label:"Client Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"reel_size", label:"Reel Size", type:"number"},
+      {key:"roll_size", label:"Roll Size", type:"number"},
+      {key:"cutting_size", label:"Cutting Size", type:"number"},
+      {key:"fluting", label:"Fluting", type:"text"},
+      {key:"fluting_gsm", label:"GSM", type:"number"},
+      {key:"top", label:"Top", type:"text"},
+      {key:"top_gsm", label:"GSM", type:"number"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"weight", label:"Weight", type:"number", computed:true},
+      {key:"approx_weight", label:"Approx Weight (kg)", type:"number"},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[
+      {date:"2026-08-03", client_name:"SATIBHA", job_no:"1/2 KG", reel_size:45.5, roll_size:45.5, cutting_size:29.5, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:13000},
+      {date:"2026-08-04", client_name:"TOYO", job_no:"Swiggy", reel_size:42, roll_size:42, cutting_size:34.5, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:3500},
+      {date:"2026-08-04", client_name:"TENXU", job_no:"small", reel_size:22, roll_size:22, cutting_size:18, fluting:"Duplex", fluting_gsm:230, top:"SEMI", top_gsm:140, qty:2400},
+      {date:"2026-08-04", client_name:"TENXU", job_no:"big", reel_size:24, roll_size:24, cutting_size:19, fluting:"Duplex", fluting_gsm:230, top:"SEMI", top_gsm:140, qty:1000},
+      {date:"2026-08-05", client_name:"PURPLLE", job_no:"20 NO", reel_size:37.75, roll_size:37.75, cutting_size:26.75, fluting:"KRAFT", fluting_gsm:140, top:"KRAFT", top_gsm:140, qty:9300},
+      {date:"2026-08-05", client_name:"ARIHANT", job_no:"ARIHANT", reel_size:39, roll_size:39, cutting_size:31, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:1200},
+    ] },
+
+  { key:"sheater", unit:2, label:"Sheater", qtyField:"weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"client_name", label:"Client Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"paper_gsm", label:"Paper GSM", type:"number"},
+      {key:"reel_size", label:"Reel Size", type:"number"},
+      {key:"roll_size", label:"Roll Size", type:"number"},
+      {key:"cutting_size", label:"Cutting Size", type:"number"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"weight", label:"Weight", type:"number", computed:true},
+      {key:"approx_weight", label:"Approx Weight (kg)", type:"number"},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[
+      {date:"2026-08-03", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:5000},
+      {date:"2026-08-03", client_name:"ARIHANT", job_no:"ARIHANT", paper_gsm:230, reel_size:34, roll_size:34, cutting_size:32, qty:2000},
+      {date:"2026-08-04", client_name:"TOYO", job_no:"Swiggy", paper_gsm:140, reel_size:42, roll_size:42, cutting_size:34.5, qty:3500},
+      {date:"2026-08-04", client_name:"ARIHANT", job_no:"ARIHANT", paper_gsm:140, reel_size:34, roll_size:34, cutting_size:32, qty:1400},
+      {date:"2026-08-04", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:4500},
+      {date:"2026-08-05", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:1700},
+    ] },
+
+  { key:"pasting", unit:2, label:"Pasting", qtyField:"total_sheets",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"customer_name", label:"Customer Name", type:"text"},
+      {key:"item_name", label:"Item Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_ply", label:"No. of Ply", type:"text"},
+      {key:"total_sheets", label:"Total Sheets", type:"number", required:true},
+      {key:"planned", label:"Planned Sheets", type:"number"},
+    ], seed:[
+      {date:"2026-08-01", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:1000},
+      {date:"2026-08-01", customer_name:"PURPLLE 25 NO", item_name:"PURPLLE 25 NO", no_of_ply:"3 PLY", total_sheets:4900},
+      {date:"2026-08-01", customer_name:"PURPLLE 26 NO", item_name:"PURPLLE 26 NO", no_of_ply:"3 PLY", total_sheets:800},
+      {date:"2026-08-02", customer_name:"PURPLLE 26 NO", item_name:"PURPLLE 26 NO", no_of_ply:"3 PLY", total_sheets:1020},
+      {date:"2026-08-02", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:3240},
+      {date:"2026-08-03", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:2000},
+      {date:"2026-08-03", customer_name:"ARIHANT", item_name:"34X32", no_of_ply:"3 PLY", total_sheets:2000},
+      {date:"2026-08-03", customer_name:"ARIHANT", item_name:"32X21", no_of_ply:"3 PLY", total_sheets:2100},
+      {date:"2026-08-04", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:4550},
+      {date:"2026-08-04", customer_name:"TOYO", item_name:"SWGGY BOX", no_of_ply:"3 PLY", total_sheets:2400},
+      {date:"2026-08-05", customer_name:"TOYO", item_name:"SWGGY BOX", no_of_ply:"3 PLY", total_sheets:1000},
+      {date:"2026-08-05", customer_name:"TENXU", item_name:"SMALL", no_of_ply:"3 PLY", total_sheets:980},
+      {date:"2026-08-05", customer_name:"TENXU", item_name:"BIG", no_of_ply:"3 PLY", total_sheets:2300},
+      {date:"2026-08-05", customer_name:"PURPLLE 20 NO", item_name:"PURPLLE 20 NO", no_of_ply:"3 PLY", total_sheets:7950},
+    ] },
+
+  { key:"autodie", unit:3, label:"Autodie", qtyField:"qty",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"folder_gluer", unit:3, label:"Folder Gluer", qtyField:"quantity",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"stage_name", label:"Stage Name", type:"text"},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_pin", label:"No. of Pin", type:"text"},
+      {key:"quantity", label:"Quantity", type:"number", required:true},
+      {key:"planned", label:"Planned Quantity", type:"number"},
+    ], seed:[] },
+];
+
+const SCRAP_TYPES = ["Bamboo Scrap", "Paper Scrap", "Board Scrap", "Corrugated Scrap", "Other"];
+
+const UNIT_COLOR = {1:"var(--u1)", 2:"var(--u2)", 3:"var(--u3)"};
+const MACHINE_BY_KEY = Object.fromEntries(MACHINES.map(m=>[m.key,m]));
+
+/* ================= COMPUTED-FIELD FORMULAS ================= */
+function round2(n){ return isFinite(n) ? Math.round((n+Number.EPSILON)*100)/100 : 0; }
+
+const COMPUTE_FNS = {
+  board_plant: v => (Number(v.quantity)||0) * (Number(v.per_sheet_weight)||0),
+  corrugation: v => {
+    const roll=Number(v.roll_size)||0, cut=Number(v.cutting_size)||0;
+    const topGsm=Number(v.top_gsm)||0, flutingGsm=Number(v.fluting_gsm)||0;
+    const qty=Number(v.qty)||0;
+    return roll*cut*(topGsm+flutingGsm+flutingGsm/2)/1550/1000*qty;
+  },
+  sheater: v => {
+    const roll=Number(v.roll_size)||0, cut=Number(v.cutting_size)||0;
+    const gsm=Number(v.paper_gsm)||0, qty=Number(v.qty)||0;
+    return roll*cut*gsm/1550/1000*qty;
+  },
+};
+
+const FORMULA_NOTES = {
+  board_plant: "Total Weight is calculated automatically: Quantity × Per Sheet Weight.",
+  corrugation: "Weight is calculated automatically: Roll Size × Cutting Size × (Top GSM + Fluting GSM + Fluting GSM ÷ 2) ÷ 1550 ÷ 1000 × QTY.",
+  sheater: "Weight is calculated automatically: Roll Size × Cutting Size × Paper GSM ÷ 1550 ÷ 1000 × QTY.",
+};
+
+/* ================= SUPABASE ================= */
+const SUPABASE_URL = "https://suofbqldpzelusgqlybm.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1b2ZicWxkcHplbHVzZ3FseWJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NDg2OTIsImV4cCI6MjEwMjEyNDY5Mn0.TnXVIF9L9STRMi4Xl-TfTV16Y7hBpcliCPrXFQxS2c8";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Every render function in this file reads synchronously from this in-memory
+// cache. Supabase is the source of truth; this object just mirrors it so the
+// UI doesn't need to be rewritten to be async everywhere.
+let store = { data:{}, scrap:[] };
+MACHINES.forEach(m=> store.data[m.key] = []);
+
+function genId(){ return "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function setConnStatus(text, kind){
+  const el = document.getElementById("conn-status");
+  if(!el) return;
+  el.textContent = text;
+  el.className = "conn-status " + (kind||"");
+}
+
+// DB rows use entry_date/machine_key columns; the rest of the app works with
+// {id, date, ...fields}. Convert both directions at the edge so nothing else
+// in the file needs to know about the database's column names.
+function rowFromDb(dbRow){
+  const {entry_date, machine_key, created_at, updated_at, ...rest} = dbRow;
+  return {id: dbRow.id, date: entry_date, ...rest};
+}
+function scrapFromDb(dbRow){
+  return {id: dbRow.id, date: dbRow.entry_date, unit: dbRow.unit, type: dbRow.type, weight: dbRow.weight};
+}
+
+async function fetchAllFromSupabase(){
+  const { data: entries, error: err1 } = await sb.from("machine_entries").select("*");
+  if(err1) throw err1;
+  MACHINES.forEach(m=> store.data[m.key] = []);
+  (entries||[]).forEach(r=>{ if(store.data[r.machine_key]) store.data[r.machine_key].push(rowFromDb(r)); });
+
+  const { data: scrap, error: err2 } = await sb.from("scrap_entries").select("*");
+  if(err2) throw err2;
+  store.scrap = (scrap||[]).map(scrapFromDb);
+}
+
+// One-time upload of whatever was already sitting in this browser's local
+// storage from before Supabase was connected, so nothing already entered
+// gets lost. Runs once per browser (flagged), then Supabase takes over.
+const LEGACY_STORE_KEY = "bgsg_dashboard_v2";
+const MIGRATION_FLAG_KEY = "bgsg_supabase_migrated_v1";
+async function migrateLocalStorageOnce(){
+  if(localStorage.getItem(MIGRATION_FLAG_KEY)) return;
+  const raw = localStorage.getItem(LEGACY_STORE_KEY);
+  if(!raw){ localStorage.setItem(MIGRATION_FLAG_KEY, "done"); return; }
+
+  let legacy;
+  try{ legacy = JSON.parse(raw); }catch(e){ localStorage.setItem(MIGRATION_FLAG_KEY, "done"); return; }
+
+  for(const m of MACHINES){
+    const rows = (legacy.data && legacy.data[m.key]) || [];
+    if(rows.length === 0) continue;
+    const payload = rows.map(r=>{
+      const {id, date, ...rest} = r;
+      return {machine_key:m.key, unit:m.unit, entry_date: date||null, ...rest};
+    });
+    const { error } = await sb.from("machine_entries").insert(payload);
+    if(error) throw error;
+  }
+
+  const scrapRows = legacy.scrap || [];
+  if(scrapRows.length > 0){
+    const payload = scrapRows.map(r=>({entry_date:r.date, unit:r.unit, type:r.type, weight:r.weight}));
+    const { error } = await sb.from("scrap_entries").insert(payload);
+    if(error) throw error;
+  }
+
+  localStorage.setItem(MIGRATION_FLAG_KEY, "done");
+}
+
+/* ================= HELPERS ================= */
+function fmt(n){ return Number(n||0).toLocaleString("en-IN", {maximumFractionDigits:2}); }
+function fmtDate(iso){ if(!iso) return "—"; return new Date(iso+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
+function matchPill(actual, plan){
+  if(!plan || plan<=0) return '<span class="pill none">—</span>';
+  const pct = (actual/plan)*100;
+  const cls = pct>=95 ? "good" : pct>=75 ? "warn" : "bad";
+  return `<span class="pill ${cls}">${pct.toFixed(1)}%</span>`;
+}
+
+/* ================= DASHBOARD FILTER ================= */
+let dashFilter = {mode:"all", value:null};
+function rowMatchesFilter(dateStr){
+  if(dashFilter.mode==="all") return true;
+  if(!dateStr || !dashFilter.value) return false;
+  if(dashFilter.mode==="date") return dateStr===dashFilter.value;
+  if(dashFilter.mode==="month") return dateStr.slice(0,7)===dashFilter.value;
+  return true;
+}
+function machineActual(key){
+  const m = MACHINE_BY_KEY[key];
+  return (store.data[key]||[]).filter(r=>rowMatchesFilter(r.date)).reduce((s,r)=> s + (Number(r[m.qtyField])||0), 0);
+}
+function machineActualUnfiltered(key){
+  const m = MACHINE_BY_KEY[key];
+  return (store.data[key]||[]).reduce((s,r)=> s + (Number(r[m.qtyField])||0), 0);
+}
+// Planned is now logged alongside Actual on every row (each machine's own "Planned" field),
+// so it's summed the same way — and respects the same date/month Dashboard filter.
+function machinePlanned(key){
+  return (store.data[key]||[]).filter(r=>rowMatchesFilter(r.date)).reduce((s,r)=> s + (Number(r.planned)||0), 0);
+}
+// Board Plant, Corrugation and Sheater are tracked by Weight (their qtyField points at a
+// computed weight field); everything else is tracked by piece/sheet Quantity. Keep the two
+// bases separate everywhere they're totalled — kilograms and piece-counts can't be added together.
+function machineBasis(m){
+  const f = m.fields.find(x=>x.key===m.qtyField);
+  return (f && f.computed) ? "weight" : "qty";
+}
+function updateFilterSummary(){
+  const el = document.getElementById("filter-summary");
+  if(dashFilter.mode==="all") el.textContent = "Showing: All Time";
+  else if(dashFilter.mode==="date") el.textContent = dashFilter.value ? "Showing: "+fmtDate(dashFilter.value) : "Showing: pick a date";
+  else if(dashFilter.mode==="month") el.textContent = dashFilter.value ? "Showing: "+new Date(dashFilter.value+"-01T00:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}) : "Showing: pick a month";
+}
+function initDashboardFilter(){
+  const modeSel = document.getElementById("filter-mode");
+  const dateWrap = document.getElementById("filter-date-field");
+  const monthWrap = document.getElementById("filter-month-field");
+  const dateInput = document.getElementById("filter-date-input");
+  const monthInput = document.getElementById("filter-month-input");
+
+  modeSel.addEventListener("change", ()=>{
+    dashFilter = {mode:modeSel.value, value:null};
+    dateWrap.style.display = modeSel.value==="date" ? "flex" : "none";
+    monthWrap.style.display = modeSel.value==="month" ? "flex" : "none";
+    dateInput.value = ""; monthInput.value = "";
+    updateFilterSummary();
+    renderDashboard();
+  });
+  dateInput.addEventListener("change", ()=>{ dashFilter.value = dateInput.value; updateFilterSummary(); renderDashboard(); });
+  monthInput.addEventListener("change", ()=>{ dashFilter.value = monthInput.value; updateFilterSummary(); renderDashboard(); });
+  document.getElementById("filter-reset-btn").addEventListener("click", ()=>{
+    dashFilter = {mode:"all", value:null};
+    modeSel.value = "all";
+    dateWrap.style.display = "none"; monthWrap.style.display = "none";
+    dateInput.value = ""; monthInput.value = "";
+    updateFilterSummary();
+    renderDashboard();
+  });
+}
+
+/* ================= SIDEBAR + FLYOUT NAVIGATION ================= */
+let openFlyoutUnit = null;
+
+function showPanel(key){
+  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+  document.getElementById("panel-"+key).classList.add("active");
+}
+function setActiveSidebar(which){
+  document.querySelectorAll(".side-item").forEach(el=>el.classList.remove("active"));
+  if(which==="dashboard"){
+    document.querySelector('[data-nav="dashboard"]').classList.add("active");
+  } else if(which==="scrap"){
+    document.querySelector('[data-nav="scrap"]').classList.add("active");
+  } else if(which){
+    const el = document.querySelector(`[data-unit="${which}"]`);
+    if(el) el.classList.add("active");
+  }
+}
+function toggleFlyout(u, btn){
+  if(openFlyoutUnit === u){ closeFlyout(); return; }
+  closeFlyout();
+  const fly = document.getElementById(`flyout-${u}`);
+  fly.style.top = btn.offsetTop + "px";
+  fly.style.left = document.getElementById("sidebar").offsetWidth + "px";
+  fly.classList.add("show");
+  document.getElementById("flyout-overlay").style.display = "block";
+  openFlyoutUnit = u;
+}
+function closeFlyout(){
+  if(openFlyoutUnit!==null){
+    document.getElementById(`flyout-${openFlyoutUnit}`).classList.remove("show");
+    document.getElementById("flyout-overlay").style.display = "none";
+    openFlyoutUnit = null;
+  }
+}
+
+function buildSidebar(){
+  const sidebar = document.getElementById("sidebar");
+  sidebar.innerHTML = `<div class="side-item active" data-nav="dashboard"><span class="side-icon">&#8962;</span>Dashboard</div>` +
+    `<div class="side-item" data-nav="scrap"><span class="side-icon">&#9851;</span>Scrap</div>` +
+    [1,2,3].map(u=>`<div class="side-item" data-unit="${u}"><span class="side-icon">&#9881;</span>Unit ${u}<span class="chev">&rsaquo;</span></div>`).join("");
+
+  sidebar.querySelector('[data-nav="dashboard"]').addEventListener("click", ()=>{
+    closeFlyout();
+    setActiveSidebar("dashboard");
+    showPanel("dashboard");
+  });
+  sidebar.querySelector('[data-nav="scrap"]').addEventListener("click", ()=>{
+    closeFlyout();
+    setActiveSidebar("scrap");
+    showPanel("scrap");
+  });
+
+  [1,2,3].forEach(u=>{
+    const btn = sidebar.querySelector(`[data-unit="${u}"]`);
+    const machines = MACHINES.filter(m=>m.unit===u);
+    const fly = document.createElement("div");
+    fly.className = "flyout";
+    fly.id = `flyout-${u}`;
+    fly.innerHTML = `
+      <div class="fy-head">
+        <div class="fy-icon">&#9881;</div>
+        <div>
+          <div class="fy-title">Unit ${u}</div>
+          <div class="fy-desc">${machines.map(m=>m.label).join(" · ")}</div>
+        </div>
+      </div>
+      <span class="fy-link" data-jump-unit="${u}">View Unit ${u} on Dashboard &rarr;</span>
+      <hr>
+      <div class="fy-label">Machines</div>
+      ${machines.map(m=>`<div class="fy-page" data-machine="${m.key}"><span class="fy-page-icon">&#9998;</span>${m.label}<span class="fy-arrow">&#8599;</span></div>`).join("")}
+    `;
+    sidebar.appendChild(fly);
+
+    btn.addEventListener("click", e=>{ e.stopPropagation(); toggleFlyout(u, btn); });
+
+    fly.querySelectorAll("[data-machine]").forEach(row=>{
+      row.addEventListener("click", ()=>{
+        const key = row.dataset.machine;
+        closeFlyout();
+        setActiveSidebar(String(u));
+        showPanel(key);
+      });
+    });
+    fly.querySelector("[data-jump-unit]").addEventListener("click", ()=>{
+      closeFlyout();
+      setActiveSidebar("dashboard");
+      showPanel("dashboard");
+    });
+  });
+
+  document.addEventListener("click", e=>{
+    if(!e.target.closest(".sidebar") && !e.target.closest("#flyout-overlay")) return;
+    if(!e.target.closest(".flyout") && !e.target.closest('[data-unit]')) closeFlyout();
+  });
+  document.getElementById("flyout-overlay").addEventListener("click", closeFlyout);
+}
+
+/* ================= DASHBOARD ================= */
+function unitHasBasis(u, basis){ return MACHINES.some(m=>m.unit===u && machineBasis(m)===basis); }
+
+function computeDashboardTotals(){
+  const perMachine = {};
+  const unitTotals = {
+    1:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+    2:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+    3:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+  };
+  const grand = {qty:{p:0,a:0}, weight:{p:0,a:0}};
+
+  MACHINES.forEach(m=>{
+    const actual = machineActual(m.key);
+    const planned = machinePlanned(m.key);
+    const basis = machineBasis(m);
+    perMachine[m.key] = {actual, planned, basis};
+    unitTotals[m.unit][basis].p += planned; unitTotals[m.unit][basis].a += actual;
+    grand[basis].p += planned; grand[basis].a += actual;
+  });
+  return {perMachine, unitTotals, grand};
+}
+
+function basisLine(t, unitLabel){
+  const pct = t.p>0 ? ((t.a/t.p)*100).toFixed(1)+"%" : "—";
+  return `<div class="val">${fmt(t.a)} <span style="font-size:12px;color:var(--muted);font-weight:500;">${unitLabel}</span></div>
+    <div class="sub">Planned: ${fmt(t.p)} &nbsp;·&nbsp; Match: ${pct}</div>`;
+}
+
+function renderUnitCards(totals){
+  const cardsWrap = document.getElementById("unit-cards");
+  cardsWrap.innerHTML = "";
+  [1,2,3].forEach(u=>{
+    const hasQty = unitHasBasis(u, "qty");
+    const hasWeight = unitHasBasis(u, "weight");
+    let body = `<div class="lbl"><span class="dot" style="background:${UNIT_COLOR[u]}"></span>Unit ${u}</div>`;
+    if(hasQty) body += basisLine(totals.unitTotals[u].qty, "qty");
+    if(hasWeight) body += `<div style="margin-top:${hasQty?'10px':'0'};">${basisLine(totals.unitTotals[u].weight, "kg")}</div>`;
+    cardsWrap.innerHTML += `<div class="card">${body}</div>`;
+  });
+  cardsWrap.innerHTML += `
+    <div class="card" style="border-color:var(--accent);">
+      <div class="lbl">All Units</div>
+      ${basisLine(totals.grand.qty, "qty")}
+      <div style="margin-top:10px;">${basisLine(totals.grand.weight, "kg")}</div>
+    </div>`;
+}
+
+// Planned and Actual now both come entirely from the rows logged on each machine's own
+// page (every row has its own Planned field alongside Actual), so the Dashboard table is
+// fully computed/read-only — no more typing directly into it.
+function renderDashboard(){
+  const totals = computeDashboardTotals();
+  const tbody = document.getElementById("machine-tbody");
+  tbody.innerHTML = "";
+  let lastUnit = null;
+
+  MACHINES.forEach(m=>{
+    const {actual, planned, basis} = totals.perMachine[m.key];
+    if(m.unit !== lastUnit){
+      tbody.innerHTML += `<tr class="unit-head"><td colspan="5">Unit ${m.unit}</td></tr>`;
+      lastUnit = m.unit;
+    }
+    const basisTag = basis==="weight" ? ` <span style="color:var(--muted);font-weight:400;font-size:11.5px;">(by Weight, kg)</span>` : "";
+    tbody.innerHTML += `
+      <tr>
+        <td><span class="dot" style="background:${UNIT_COLOR[m.unit]}"></span>Unit ${m.unit}</td>
+        <td>${m.label}${basisTag}</td>
+        <td>${planned>0 ? fmt(planned) : "—"}</td>
+        <td>${fmt(actual)}</td>
+        <td>${matchPill(actual, planned)}</td>
+      </tr>`;
+  });
+
+  tbody.innerHTML += `
+    <tr class="total-row">
+      <td colspan="2">TOTAL — Quantity Machines</td>
+      <td>${fmt(totals.grand.qty.p)}</td>
+      <td>${fmt(totals.grand.qty.a)}</td>
+      <td>${matchPill(totals.grand.qty.a, totals.grand.qty.p)}</td>
+    </tr>
+    <tr class="total-row">
+      <td colspan="2">TOTAL — Weight Machines (kg)</td>
+      <td>${fmt(totals.grand.weight.p)}</td>
+      <td>${fmt(totals.grand.weight.a)}</td>
+      <td>${matchPill(totals.grand.weight.a, totals.grand.weight.p)}</td>
+    </tr>`;
+
+  renderUnitCards(totals);
+}
+
+/* ================= SCRAP TRACKING (Unit 1 / 2 / 3) ================= */
+let scrapEditingId = null;
+let scrapUnitFilter = "all";
+
+function buildScrapPanel(){
+  const panel = document.getElementById("panel-scrap");
+  panel.innerHTML = `
+    <div class="banner">
+      Log scrap by Date, Unit, Type and Weight. Use the unit filter below to view scrap for one unit or all of them together.
+    </div>
+    <div class="cards" id="scrap-cards"></div>
+    <div class="entry-card">
+      <h3><span id="scrap-form-title">Add Scrap Entry</span></h3>
+      <form id="scrap-form">
+        <div class="form-row">
+          <div class="field">
+            <label>Date *</label>
+            <input type="date" id="scrap-date" required>
+          </div>
+          <div class="field">
+            <label>Unit *</label>
+            <select id="scrap-unit">
+              <option value="1">Unit 1</option>
+              <option value="2">Unit 2</option>
+              <option value="3">Unit 3</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Type *</label>
+            <select id="scrap-type">
+              ${SCRAP_TYPES.map(t=>`<option value="${t}">${t}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label>Weight (kg) *</label>
+            <input type="number" step="any" min="0" id="scrap-weight" placeholder="required">
+          </div>
+          <div class="field field-btns">
+            <button type="submit" class="primary-btn" id="scrap-submit">Add Row</button>
+            <button type="button" class="ghost-btn" id="scrap-cancel" style="display:none;">Cancel</button>
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="filter-bar">
+      <div class="field">
+        <label>Filter table by unit</label>
+        <select id="scrap-filter">
+          <option value="all">All Units</option>
+          <option value="1">Unit 1</option>
+          <option value="2">Unit 2</option>
+          <option value="3">Unit 3</option>
+        </select>
+      </div>
+    </div>
+    <div class="count-note" id="scrap-count"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Unit</th><th>Type</th><th>Weight (kg)</th><th>Actions</th></tr></thead>
+        <tbody id="scrap-tbody"></tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("scrap-form").addEventListener("submit", e=>{
+    e.preventDefault();
+    submitScrapForm();
+  });
+  document.getElementById("scrap-cancel").addEventListener("click", exitScrapEdit);
+  document.getElementById("scrap-filter").addEventListener("change", e=>{
+    scrapUnitFilter = e.target.value;
+    renderScrapTable();
+  });
+}
+
+async function submitScrapForm(){
+  const date = document.getElementById("scrap-date").value;
+  const unit = Number(document.getElementById("scrap-unit").value);
+  const type = document.getElementById("scrap-type").value;
+  const weightRaw = document.getElementById("scrap-weight").value;
+  if(!date){ alert("Please select a date."); return; }
+  if(weightRaw === ""){ alert("Weight is required."); return; }
+  const weight = Number(weightRaw);
+
+  const submitBtn = document.getElementById("scrap-submit");
+  const originalLabel = submitBtn.textContent;
+  const editId = scrapEditingId;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving…";
+
+  try{
+    if(editId){
+      const { data, error } = await sb.from("scrap_entries")
+        .update({entry_date:date, unit, type, weight}).eq("id", editId).select().single();
+      if(error) throw error;
+      const idx = store.scrap.findIndex(r=>r.id===editId);
+      if(idx>-1) store.scrap[idx] = scrapFromDb(data);
+    } else {
+      const { data, error } = await sb.from("scrap_entries")
+        .insert({entry_date:date, unit, type, weight}).select().single();
+      if(error) throw error;
+      store.scrap.push(scrapFromDb(data));
+    }
+  }catch(err){
+    alert("Could not save to Supabase:\n" + (err.message || err));
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalLabel;
+    return;
+  }
+
+  submitBtn.disabled = false;
+  if(editId){ exitScrapEdit(); } else { submitBtn.textContent = originalLabel; }
+
+  document.getElementById("scrap-weight").value = "";
+  renderScrapTable();
+}
+
+function exitScrapEdit(){
+  scrapEditingId = null;
+  document.getElementById("scrap-form-title").textContent = "Add Scrap Entry";
+  document.getElementById("scrap-submit").textContent = "Add Row";
+  document.getElementById("scrap-cancel").style.display = "none";
+}
+
+function startEditScrapRow(id){
+  const row = store.scrap.find(r=>r.id===id);
+  if(!row) return;
+  scrapEditingId = id;
+  document.getElementById("scrap-date").value = row.date || "";
+  document.getElementById("scrap-unit").value = row.unit;
+  document.getElementById("scrap-type").value = row.type;
+  document.getElementById("scrap-weight").value = row.weight ?? "";
+  document.getElementById("scrap-form-title").textContent = "Edit Scrap Entry";
+  document.getElementById("scrap-submit").textContent = "Update Row";
+  document.getElementById("scrap-cancel").style.display = "inline-block";
+  document.getElementById("panel-scrap").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function deleteScrapRow(id){
+  if(!confirm("Delete this scrap entry?")) return;
+  try{
+    const { error } = await sb.from("scrap_entries").delete().eq("id", id);
+    if(error) throw error;
+  }catch(err){
+    alert("Could not delete from Supabase:\n" + (err.message || err));
+    return;
+  }
+  store.scrap = store.scrap.filter(r=>r.id!==id);
+  if(scrapEditingId===id) exitScrapEdit();
+  renderScrapTable();
+}
+
+function renderScrapCards(){
+  const wrap = document.getElementById("scrap-cards");
+  if(!wrap) return;
+  wrap.innerHTML = "";
+  const totals = {1:0, 2:0, 3:0};
+  store.scrap.forEach(r=>{ totals[r.unit] = (totals[r.unit]||0) + (Number(r.weight)||0); });
+  [1,2,3].forEach(u=>{
+    wrap.innerHTML += `
+      <div class="card">
+        <div class="lbl"><span class="dot" style="background:${UNIT_COLOR[u]}"></span>Unit ${u} — Scrap</div>
+        <div class="val">${fmt(totals[u])} <span style="font-size:12px;color:var(--muted);font-weight:500;">kg</span></div>
+      </div>`;
+  });
+  const grand = totals[1]+totals[2]+totals[3];
+  wrap.innerHTML += `
+    <div class="card" style="border-color:var(--accent);">
+      <div class="lbl">All Units — Scrap</div>
+      <div class="val">${fmt(grand)} <span style="font-size:12px;color:var(--muted);font-weight:500;">kg</span></div>
+    </div>`;
+}
+
+function renderScrapTable(){
+  renderScrapCards();
+  const tbody = document.getElementById("scrap-tbody");
+  if(!tbody) return;
+  const rows = store.scrap.filter(r=> scrapUnitFilter==="all" || String(r.unit)===scrapUnitFilter);
+  const totalWeight = rows.reduce((s,r)=> s+(Number(r.weight)||0), 0);
+  document.getElementById("scrap-count").textContent = rows.length + " row" + (rows.length===1?"":"s") + " logged · Total Weight: " + fmt(totalWeight) + " kg";
+
+  if(rows.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No scrap entries yet — add one above.</td></tr>`;
+    return;
+  }
+  const sorted = [...rows].sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  tbody.innerHTML = sorted.map(r=>`
+    <tr>
+      <td>${fmtDate(r.date)}</td>
+      <td><span class="dot" style="background:${UNIT_COLOR[r.unit]}"></span>Unit ${r.unit}</td>
+      <td>${r.type}</td>
+      <td>${fmt(r.weight)}</td>
+      <td>
+        <button class="row-btn" data-action="edit" data-id="${r.id}">Edit</button>
+        <button class="row-btn danger" data-action="delete" data-id="${r.id}">Delete</button>
+      </td>
+    </tr>`).join("");
+
+  tbody.querySelectorAll("button[data-action]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if(btn.dataset.action==="edit") startEditScrapRow(btn.dataset.id);
+      else deleteScrapRow(btn.dataset.id);
+    });
+  });
+}
+
+/* ================= MACHINE PANELS ================= */
+let editing = {}; // machineKey -> rowId currently being edited
+
+function fieldInputHTML(m, f){
+  const id = `f-${m.key}-${f.key}`;
+  const labelText = f.computed ? `${f.label} <span style="opacity:.6;text-transform:none;">(auto)</span>` : `${f.label}${f.required?" *":""}`;
+  if(f.computed){
+    return `<div class="field"><label>${labelText}</label><input type="number" id="${id}" readonly tabindex="-1"></div>`;
+  }
+  if(f.type==="date"){
+    return `<div class="field"><label>${labelText}</label><input type="date" id="${id}"></div>`;
+  }
+  if(f.type==="number"){
+    return `<div class="field"><label>${labelText}</label><input type="number" step="any" min="0" id="${id}" placeholder="${f.required?'':'optional'}"></div>`;
+  }
+  return `<div class="field"><label>${labelText}</label><input type="text" id="${id}" placeholder="${f.required?'':'optional'}"></div>`;
+}
+
+function updateComputedPreview(m){
+  const fn = COMPUTE_FNS[m.key];
+  const cf = m.fields.find(f=>f.computed);
+  if(!fn || !cf) return;
+  const vals = {};
+  m.fields.forEach(f=>{
+    if(f.computed) return;
+    const el = document.getElementById(`f-${m.key}-${f.key}`);
+    vals[f.key] = el ? el.value : "";
+  });
+  const outEl = document.getElementById(`f-${m.key}-${cf.key}`);
+  if(outEl) outEl.value = round2(fn(vals));
+}
+
+function buildMachinePanels(){
+  const wrap = document.getElementById("machine-panels");
+  wrap.innerHTML = MACHINES.map(m=>`
+    <div class="panel" id="panel-${m.key}">
+      <div class="banner">
+        Rows added here feed the <strong>${m.label}</strong> Actual QTY on the Dashboard automatically (sum of "${m.fields.find(f=>f.key===m.qtyField).label}").${FORMULA_NOTES[m.key] ? " "+FORMULA_NOTES[m.key] : ""}
+      </div>
+      <div class="entry-card">
+        <h3>
+          <span class="unit-badge" style="background:${UNIT_COLOR[m.unit]};">Unit ${m.unit}</span>
+          <span id="form-title-${m.key}">Add ${m.label} Entry</span>
+        </h3>
+        <form id="form-${m.key}">
+          <div class="form-row">
+            ${m.fields.map(f=>fieldInputHTML(m,f)).join("")}
+            <div class="field field-btns">
+              <button type="submit" class="primary-btn" id="submit-${m.key}">Add Row</button>
+              <button type="button" class="ghost-btn" id="cancel-${m.key}" style="display:none;">Cancel</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="count-note" id="count-${m.key}"></div>
+      <div class="table-wrap">
+        <table id="table-${m.key}">
+          <thead><tr>${m.fields.map(f=>`<th>${f.label}</th>`).join("")}<th>Actions</th></tr></thead>
+          <tbody id="tbody-${m.key}"></tbody>
+        </table>
+      </div>
+    </div>
+  `).join("");
+
+  MACHINES.forEach(m=>{
+    const formEl = document.getElementById(`form-${m.key}`);
+    formEl.addEventListener("submit", e=>{
+      e.preventDefault();
+      submitMachineForm(m);
+    });
+    if(COMPUTE_FNS[m.key]){
+      formEl.addEventListener("input", ()=> updateComputedPreview(m));
+    }
+    document.getElementById(`cancel-${m.key}`).addEventListener("click", ()=> exitEdit(m));
+  });
+}
+
+async function submitMachineForm(m){
+  const row = {};
+  for(const f of m.fields){
+    if(f.computed){ row[f.key] = null; continue; }
+    const el = document.getElementById(`f-${m.key}-${f.key}`);
+    let val = el.value;
+    if(f.type==="number"){ val = val===""? null : Number(val); }
+    else if(val === "") { val = null; }
+    if(f.required && (val===null || val==="")){
+      alert(`${f.label} is required.`);
+      el.focus();
+      return;
+    }
+    row[f.key] = val;
+  }
+  const cf = m.fields.find(f=>f.computed);
+  if(cf && COMPUTE_FNS[m.key]){ row[cf.key] = round2(COMPUTE_FNS[m.key](row)); }
+
+  const submitBtn = document.getElementById(`submit-${m.key}`);
+  const originalLabel = submitBtn.textContent;
+  const editId = editing[m.key];
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving…";
+
+  const {date, ...fields} = row;
+  try{
+    if(editId){
+      const { data, error } = await sb.from("machine_entries")
+        .update({entry_date: date||null, ...fields}).eq("id", editId).select().single();
+      if(error) throw error;
+      const idx = store.data[m.key].findIndex(r=>r.id===editId);
+      if(idx>-1) store.data[m.key][idx] = rowFromDb(data);
+    } else {
+      const { data, error } = await sb.from("machine_entries")
+        .insert({machine_key:m.key, unit:m.unit, entry_date: date||null, ...fields}).select().single();
+      if(error) throw error;
+      store.data[m.key].push(rowFromDb(data));
+    }
+  }catch(err){
+    alert("Could not save to Supabase:\n" + (err.message || err));
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalLabel;
+    return;
+  }
+
+  submitBtn.disabled = false;
+  if(editId){ exitEdit(m); } else { submitBtn.textContent = originalLabel; }
+
+  m.fields.forEach(f=>{
+    if(f.key !== "date"){ const fld = document.getElementById(`f-${m.key}-${f.key}`); if(fld) fld.value = ""; }
+  });
+
+  renderMachineTable(m);
+  renderDashboard();
+}
+
+function exitEdit(m){
+  editing[m.key] = null;
+  document.getElementById(`form-title-${m.key}`).textContent = `Add ${m.label} Entry`;
+  document.getElementById(`submit-${m.key}`).textContent = "Add Row";
+  document.getElementById(`cancel-${m.key}`).style.display = "none";
+}
+
+function startEditRow(m, rowId){
+  const row = store.data[m.key].find(r=>r.id===rowId);
+  if(!row) return;
+  editing[m.key] = rowId;
+  m.fields.forEach(f=>{
+    document.getElementById(`f-${m.key}-${f.key}`).value = row[f.key] ?? "";
+  });
+  updateComputedPreview(m);
+  document.getElementById(`form-title-${m.key}`).textContent = `Edit ${m.label} Entry`;
+  document.getElementById(`submit-${m.key}`).textContent = "Update Row";
+  document.getElementById(`cancel-${m.key}`).style.display = "inline-block";
+  document.getElementById(`panel-${m.key}`).scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function deleteRow(m, rowId){
+  if(!confirm("Delete this row?")) return;
+  try{
+    const { error } = await sb.from("machine_entries").delete().eq("id", rowId);
+    if(error) throw error;
+  }catch(err){
+    alert("Could not delete from Supabase:\n" + (err.message || err));
+    return;
+  }
+  store.data[m.key] = store.data[m.key].filter(r=>r.id!==rowId);
+  if(editing[m.key]===rowId) exitEdit(m);
+  renderMachineTable(m);
+  renderDashboard();
+}
+
+function cellDisplay(f, val){
+  if(val===null || val===undefined || val==="") return "—";
+  if(f.type==="date") return fmtDate(val);
+  if(f.type==="number") return fmt(val);
+  return val;
+}
+
+function renderMachineTable(m){
+  const tbody = document.getElementById(`tbody-${m.key}`);
+  const rows = store.data[m.key] || [];
+  document.getElementById(`count-${m.key}`).textContent = rows.length + " row" + (rows.length===1?"":"s") + " logged · Total " + m.fields.find(f=>f.key===m.qtyField).label + ": " + fmt(machineActualUnfiltered(m.key));
+
+  if(rows.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="${m.fields.length+1}">No rows yet — add one above.</td></tr>`;
+    return;
+  }
+
+  const sorted = [...rows].sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  tbody.innerHTML = sorted.map(r=>`
+    <tr>
+      ${m.fields.map(f=>`<td>${cellDisplay(f, r[f.key])}</td>`).join("")}
+      <td>
+        <button class="row-btn" data-action="edit" data-id="${r.id}">Edit</button>
+        <button class="row-btn danger" data-action="delete" data-id="${r.id}">Delete</button>
+      </td>
+    </tr>`).join("");
+
+  tbody.querySelectorAll("button[data-action]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if(btn.dataset.action==="edit") startEditRow(m, btn.dataset.id);
+      else deleteRow(m, btn.dataset.id);
+    });
+  });
+}
+
+/* ================= REALTIME (multi-device / multi-tab sync) ================= */
+function subscribeToRealtime(){
+  let refreshTimer = null;
+  const scheduleRefresh = ()=>{
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async ()=>{
+      try{
+        await fetchAllFromSupabase();
+        MACHINES.forEach(renderMachineTable);
+        renderScrapTable();
+        renderDashboard();
+      }catch(err){ console.error("Realtime refresh failed:", err); }
+    }, 400);
+  };
+  sb.channel("machine_entries_changes")
+    .on("postgres_changes", {event:"*", schema:"public", table:"machine_entries"}, scheduleRefresh)
+    .subscribe();
+  sb.channel("scrap_entries_changes")
+    .on("postgres_changes", {event:"*", schema:"public", table:"scrap_entries"}, scheduleRefresh)
+    .subscribe();
+}
+
+/* ================= INIT ================= */
+buildSidebar();
+buildScrapPanel();
+buildMachinePanels();
+initDashboardFilter();
+
+(async function init(){
+  try{
+    setConnStatus("Connecting…", "connecting");
+    await migrateLocalStorageOnce();
+    await fetchAllFromSupabase();
+    setConnStatus("Connected to Supabase", "ok");
+    subscribeToRealtime();
+  }catch(err){
+    console.error(err);
+    setConnStatus("Offline — check connection", "error");
+  }
+  MACHINES.forEach(renderMachineTable);
+  renderScrapTable();
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
