@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BGSG — Production Report Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f7f2e6; --card:#ffffff; --card2:#f5efdf; --border:#e7dcc2;
+    --text:#2b2316; --muted:#8a7d63; --accent:#c1651f; --accent2:#e2984a; --accent-soft:#f4e3cc;
+    --green:#3f8b5c; --amber:#b8791f; --red:#b6483c;
+    --u1:#3f6fb0; --u2:#3f8b5c; --u3:#8a5aa8;
+    --sidebar-from:#241a0f; --sidebar-to:#120d07; --sidebar-text:#f2e6d0; --sidebar-muted:#b5a488;
+    --shadow-sm:0 1px 2px rgba(43,35,22,.06); --shadow-md:0 10px 26px rgba(43,35,22,.10); --shadow-lg:0 18px 40px rgba(43,35,22,.16);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);}
+  header{padding:20px 32px;background:linear-gradient(120deg,#fffdf7,#fbf1dc 70%);border-bottom:1px solid var(--border);
+    display:flex;align-items:flex-start;justify-content:space-between;gap:16px;position:relative;}
+  header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;
+    background:linear-gradient(90deg,var(--u1),var(--u2),var(--u3),var(--accent));}
+  header h1{margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.01em;}
+  header p{margin:0;color:var(--muted);font-size:13px;}
+  .header-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
+  .conn-status{font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:999px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;}
+  .conn-status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;}
+  .conn-status.ok{background:rgba(63,139,92,.14);color:var(--green);}
+  .conn-status.connecting{background:rgba(184,121,31,.15);color:var(--amber);}
+  .conn-status.error{background:rgba(182,72,60,.14);color:var(--red);}
+  .last-updated{font-size:11.5px;color:var(--muted);font-weight:600;}
+
+  .body-row{display:flex;align-items:flex-start;}
+
+  /* ---------- SIDEBAR ---------- */
+  .sidebar{width:224px;flex-shrink:0;background:linear-gradient(180deg,var(--sidebar-from),var(--sidebar-to));
+    padding:16px 0;position:relative;min-height:calc(100vh - 80px);box-shadow:2px 0 14px rgba(0,0,0,.18);}
+  .side-section-label{color:var(--sidebar-muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;
+    font-weight:700;padding:10px 20px 6px;}
+  .side-item{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:9px;
+    color:var(--sidebar-text);font-size:13.5px;font-weight:600;cursor:pointer;margin:2px 10px;user-select:none;
+    transition:background .15s ease,color .15s ease;}
+  .side-item:hover{background:rgba(255,255,255,.08);}
+  .side-item.active{background:linear-gradient(90deg,rgba(226,152,74,.28),rgba(226,152,74,.08));color:var(--accent2);}
+  .side-icon{width:18px;text-align:center;font-size:14px;}
+  .chev{margin-left:auto;color:var(--sidebar-muted);font-size:13px;}
+
+  #flyout-overlay{display:none;position:fixed;inset:0;background:rgba(20,14,6,.22);z-index:40;}
+
+  .flyout{position:absolute;width:300px;background:var(--card);border:1px solid var(--border);
+    border-radius:14px;box-shadow:var(--shadow-lg);padding:18px;z-index:50;display:none;}
+  .flyout.show{display:block;}
+  .fy-head{display:flex;gap:10px;align-items:flex-start;margin-bottom:4px;}
+  .fy-icon{font-size:20px;}
+  .fy-title{font-weight:700;font-size:15px;}
+  .fy-desc{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4;}
+  .fy-link{font-size:12.5px;color:var(--accent);font-weight:700;margin-top:10px;display:inline-block;cursor:pointer;}
+  .fy-link:hover{text-decoration:underline;}
+  .flyout hr{border:none;border-top:1px solid var(--border);margin:14px 0 10px;}
+  .fy-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;font-weight:700;}
+  .fy-page{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;
+    font-size:13.5px;font-weight:600;color:var(--text);}
+  .fy-page:hover{background:var(--accent-soft);}
+  .fy-page-icon{width:18px;text-align:center;color:var(--accent);font-size:13px;}
+  .fy-arrow{margin-left:auto;color:var(--muted);font-size:12px;}
+
+  /* ---------- MAIN ---------- */
+  main{flex:1;padding:24px 32px 60px;max-width:1340px;}
+  .panel{display:none;}
+  .panel.active{display:block;}
+  .banner{background:#fff6df;border:1px solid #eccf8a;color:#8a6a12;font-size:13px;padding:10px 16px;
+    border-radius:10px;margin-bottom:20px;line-height:1.5;}
+  .section-title{font-size:15px;font-weight:800;margin:0 0 12px;display:flex;align-items:center;gap:8px;letter-spacing:-.01em;}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:24px;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden;
+    box-shadow:var(--shadow-sm);transition:transform .15s ease,box-shadow .15s ease;}
+  .card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);}
+  .card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--accent-bar,var(--accent));}
+  .card .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;font-weight:700;}
+  .card .val{font-size:26px;font-weight:800;letter-spacing:-.01em;}
+  .card .sub{font-size:12px;color:var(--muted);margin-top:4px;}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:13.5px;
+    box-shadow:var(--shadow-sm);}
+  thead th{background:var(--card2);color:var(--muted);text-align:left;font-size:11px;text-transform:uppercase;
+    letter-spacing:.03em;padding:10px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-weight:700;}
+  tbody td{padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:#faf5e8;}
+  tr.unit-head td{background:var(--card2);font-weight:800;font-size:12px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.04em;padding:7px 12px;}
+  tr.total-row td{font-weight:800;background:var(--card2);border-top:2px solid var(--border);}
+  tr.empty-row td{color:var(--muted);text-align:center;padding:22px;white-space:normal;}
+  input.qty-input{width:100px;background:#ffffff;border:1px solid var(--border);color:var(--text);
+    border-radius:6px;padding:6px 8px;font-size:13.5px;}
+  input.qty-input:focus{outline:none;border-color:var(--accent);}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;}
+  .pill.good{background:rgba(63,139,92,.14);color:var(--green);}
+  .pill.warn{background:rgba(184,121,31,.15);color:var(--amber);}
+  .pill.bad{background:rgba(182,72,60,.14);color:var(--red);}
+  .pill.none{background:rgba(140,129,112,.12);color:var(--muted);}
+  .cap-cell{display:flex;flex-direction:column;gap:5px;min-width:110px;}
+  .cap-bar-track{width:100%;height:6px;border-radius:999px;background:var(--card2);overflow:hidden;}
+  .cap-bar-fill{height:100%;border-radius:999px;transition:width .3s ease;}
+  .cap-bar-fill.good{background:var(--green);}
+  .cap-bar-fill.warn{background:var(--amber);}
+  .cap-bar-fill.bad{background:var(--red);}
+  .cap-bar-fill.none{background:var(--border);}
+  .table-wrap{overflow-x:auto;border-radius:14px;}
+  thead tr.label-row th.sortable{cursor:pointer;user-select:none;}
+  thead tr.label-row th.sortable:hover{color:var(--text);}
+  .sort-arrow{margin-left:4px;font-size:10px;color:var(--muted);cursor:pointer;}
+  .sort-arrow.active{color:var(--accent);}
+  thead tr.search-row th{background:var(--card2);padding:7px 8px 10px;border-bottom:1px solid var(--border);}
+  th.search-th.blank-th{background:var(--card2);}
+  .search-box{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--border);
+    border-radius:8px;padding:5px 9px;}
+  .search-box .search-icon{font-size:11px;color:var(--muted);flex-shrink:0;}
+  .search-box input{border:none;outline:none;font-size:12.5px;width:100%;min-width:60px;background:transparent;color:var(--text);}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:20px;background:var(--card);border-top:1px solid var(--border);}
+  .reset-btn{background:var(--card2);border:1px solid var(--border);color:var(--muted);font-size:12px;
+    padding:6px 12px;border-radius:6px;cursor:pointer;float:right;margin-top:-4px;}
+  .reset-btn:hover{color:var(--text);border-color:var(--accent);}
+
+  .entry-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:18px;box-shadow:var(--shadow-sm);}
+  .entry-card h3{margin:0 0 14px;font-size:14px;display:flex;align-items:center;gap:8px;font-weight:800;}
+  .form-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:130px;}
+  .field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-weight:700;}
+  .field select, .field input{background:#ffffff;border:1px solid var(--border);color:var(--text);
+    border-radius:8px;padding:8px 10px;font-size:13.5px;min-width:130px;}
+  .field select:focus, .field input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+  .field input[readonly]{background:#f2ecdd;color:var(--muted);cursor:not-allowed;}
+  .field-btns{display:flex;gap:8px;}
+  .primary-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;font-size:13.5px;font-weight:700;
+    padding:9px 18px;border-radius:8px;cursor:pointer;box-shadow:0 4px 10px rgba(193,101,31,.28);}
+  .primary-btn:hover{opacity:.92;}
+  .primary-btn:disabled{opacity:.6;cursor:not-allowed;}
+  .ghost-btn{background:#fff;border:1px solid var(--border);color:var(--muted);font-size:13px;font-weight:600;
+    padding:8px 14px;border-radius:8px;cursor:pointer;}
+  .ghost-btn:hover{color:var(--text);border-color:var(--accent);}
+  .row-btn{background:none;border:1px solid var(--border);color:var(--muted);font-size:12px;
+    padding:4px 10px;border-radius:5px;cursor:pointer;margin-right:6px;}
+  .row-btn:hover{color:var(--text);border-color:var(--accent);}
+  .row-btn.danger:hover{color:var(--red);border-color:var(--red);}
+  .count-note{color:var(--muted);font-size:12px;}
+  .unit-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;text-transform:uppercase;
+    letter-spacing:.03em;color:#fff;}
+  .filter-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;background:var(--card);
+    border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:18px;box-shadow:var(--shadow-sm);}
+  .filter-summary{font-size:12.5px;color:var(--muted);margin-left:4px;font-weight:600;}
+  .table-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 2px 14px;}
+  .toolbar-actions{display:flex;gap:8px;flex-wrap:wrap;}
+
+  /* ---------- CAPACITY OVERVIEW (Dashboard) ---------- */
+  .capacity-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;margin-bottom:24px;box-shadow:var(--shadow-sm);}
+  .capacity-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px;flex-wrap:wrap;gap:8px;}
+  .capacity-head h2{margin:0;font-size:15px;font-weight:800;}
+  .capacity-head .hint{font-size:12px;color:var(--muted);}
+  .cap-row-line{display:grid;grid-template-columns:170px 1fr 70px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);}
+  .cap-row-line:last-child{border-bottom:none;}
+  .cap-row-line .cap-name{font-size:13px;font-weight:700;display:flex;align-items:center;gap:7px;}
+  .cap-row-line .cap-pct-num{font-size:13px;font-weight:800;text-align:right;}
+  .cap-track-lg{width:100%;height:12px;border-radius:999px;background:var(--card2);overflow:hidden;position:relative;}
+  .cap-fill-lg{height:100%;border-radius:999px;transition:width .4s ease;}
+  .cap-fill-lg.good{background:linear-gradient(90deg,#3f8b5c,#57b579);}
+  .cap-fill-lg.warn{background:linear-gradient(90deg,#b8791f,#e0993f);}
+  .cap-fill-lg.bad{background:linear-gradient(90deg,#b6483c,#d9695c);}
+  .cap-fill-lg.none{background:var(--border);}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>BGSG — Production Report Dashboard</h1>
+    <p>See how our factory is running — live Planned vs Actual tracking across Unit 1 / 2 / 3</p>
+  </div>
+  <div class="header-right">
+    <span class="conn-status connecting" id="conn-status">Connecting…</span>
+    <span class="last-updated" id="last-updated">—</span>
+  </div>
+</header>
+
+<div id="flyout-overlay"></div>
+
+<div class="body-row">
+  <nav class="sidebar" id="sidebar"></nav>
+
+  <main>
+    <div class="panel active" id="panel-dashboard">
+      <div class="banner">
+        Planned and Actual are both calculated automatically from the rows logged on each machine's own page — every row has its own Planned field right next to Actual, so nothing here needs typing directly. <strong>Board Plant, Corrugation and Sheater</strong> are tracked by <strong>Weight (kg)</strong> instead of piece count; every other machine is tracked by Quantity — so unit and grand totals are shown as separate Quantity and Weight rows/lines rather than one blended number.
+      </div>
+
+      <div class="filter-bar">
+        <div class="field">
+          <label>View</label>
+          <select id="filter-mode">
+            <option value="all">All Time</option>
+            <option value="date">Specific Date</option>
+            <option value="month">Specific Month</option>
+          </select>
+        </div>
+        <div class="field" id="filter-date-field" style="display:none;">
+          <label>Date</label>
+          <input type="date" id="filter-date-input">
+        </div>
+        <div class="field" id="filter-month-field" style="display:none;">
+          <label>Month</label>
+          <input type="month" id="filter-month-input">
+        </div>
+        <div class="field field-btns">
+          <button type="button" class="ghost-btn" id="filter-reset-btn">Reset filter</button>
+          <button type="button" class="ghost-btn" id="dashboard-export">⬇ Export Summary</button>
+        </div>
+        <span class="filter-summary" id="filter-summary">Showing: All Time</span>
+      </div>
+
+      <div class="cards" id="unit-cards"></div>
+
+      <div class="section-title">Machine-wise Breakdown</div>
+      <div class="table-wrap">
+        <table id="machine-table">
+          <thead><tr><th>Unit</th><th>Machine</th><th>Planned QTY</th><th>Actual QTY</th><th>Match % / Capacity</th></tr></thead>
+          <tbody id="machine-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="capacity-card" style="margin-top:24px;">
+        <div class="capacity-head">
+          <h2>Actual Capacity Utilization — Actual vs Planned, per machine</h2>
+          <span class="hint">Bar shows Actual as a % of Planned for the current filter</span>
+        </div>
+        <div id="capacity-overview"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-scrap"></div>
+
+    <div id="machine-panels"></div>
+  </main>
+</div>
+
+<footer>Aug 2026 entries for Corrugation, Sheater and Pasting were pre-loaded from the uploaded Unit 2 file. Add the rest from each machine's page in the sidebar — everything is saved to Supabase and syncs live across every device.</footer>
+
+<script>
+/* ================= MACHINE CONFIG (mirrors each Excel sheet) ================= */
+const MACHINES = [
+  { key:"board_plant", unit:1, label:"Board Plant", qtyField:"total_weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"paper_quality", label:"Paper Quality", type:"text"},
+      {key:"quantity", label:"Quantity (as per counter)", type:"number", required:true},
+      {key:"per_sheet_weight", label:"Per Sheet Weight", type:"number"},
+      {key:"total_weight", label:"Total Weight", type:"number", computed:true},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[] },
+
+  { key:"rs4", unit:1, label:"Rs4", qtyField:"qty",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"stage_name", label:"Stage Name", type:"text"},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"colour_count", label:"Colour Count", type:"text"},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"stitching", unit:1, label:"Stitching", qtyField:"box_quantity",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_pin", label:"No. of Pin", type:"text"},
+      {key:"box_quantity", label:"Box Quantity", type:"number", required:true},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"corrugation", unit:2, label:"Corrugation", qtyField:"weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"client_name", label:"Client Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"reel_size", label:"Reel Size", type:"number"},
+      {key:"roll_size", label:"Roll Size", type:"number"},
+      {key:"cutting_size", label:"Cutting Size", type:"number"},
+      {key:"fluting", label:"Fluting", type:"text"},
+      {key:"fluting_gsm", label:"GSM", exportLabel:"Fluting GSM", type:"number"},
+      {key:"top", label:"Top", type:"text"},
+      {key:"top_gsm", label:"GSM", exportLabel:"Top GSM", type:"number"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"weight", label:"Weight", type:"number", computed:true},
+      {key:"approx_weight", label:"Approx Weight (kg)", type:"number"},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[
+      {date:"2026-08-03", client_name:"SATIBHA", job_no:"1/2 KG", reel_size:45.5, roll_size:45.5, cutting_size:29.5, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:13000},
+      {date:"2026-08-04", client_name:"TOYO", job_no:"Swiggy", reel_size:42, roll_size:42, cutting_size:34.5, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:3500},
+      {date:"2026-08-04", client_name:"TENXU", job_no:"small", reel_size:22, roll_size:22, cutting_size:18, fluting:"Duplex", fluting_gsm:230, top:"SEMI", top_gsm:140, qty:2400},
+      {date:"2026-08-04", client_name:"TENXU", job_no:"big", reel_size:24, roll_size:24, cutting_size:19, fluting:"Duplex", fluting_gsm:230, top:"SEMI", top_gsm:140, qty:1000},
+      {date:"2026-08-05", client_name:"PURPLLE", job_no:"20 NO", reel_size:37.75, roll_size:37.75, cutting_size:26.75, fluting:"KRAFT", fluting_gsm:140, top:"KRAFT", top_gsm:140, qty:9300},
+      {date:"2026-08-05", client_name:"ARIHANT", job_no:"ARIHANT", reel_size:39, roll_size:39, cutting_size:31, fluting:"SEMI", fluting_gsm:100, top:"SEMI", top_gsm:100, qty:1200},
+    ] },
+
+  { key:"sheater", unit:2, label:"Sheater", qtyField:"weight",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"client_name", label:"Client Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"paper_gsm", label:"Paper GSM", type:"number"},
+      {key:"reel_size", label:"Reel Size", type:"number"},
+      {key:"roll_size", label:"Roll Size", type:"number"},
+      {key:"cutting_size", label:"Cutting Size", type:"number"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"weight", label:"Weight", type:"number", computed:true},
+      {key:"approx_weight", label:"Approx Weight (kg)", type:"number"},
+      {key:"planned", label:"Planned Weight (kg)", type:"number"},
+    ], seed:[
+      {date:"2026-08-03", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:5000},
+      {date:"2026-08-03", client_name:"ARIHANT", job_no:"ARIHANT", paper_gsm:230, reel_size:34, roll_size:34, cutting_size:32, qty:2000},
+      {date:"2026-08-04", client_name:"TOYO", job_no:"Swiggy", paper_gsm:140, reel_size:42, roll_size:42, cutting_size:34.5, qty:3500},
+      {date:"2026-08-04", client_name:"ARIHANT", job_no:"ARIHANT", paper_gsm:140, reel_size:34, roll_size:34, cutting_size:32, qty:1400},
+      {date:"2026-08-04", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:4500},
+      {date:"2026-08-05", client_name:"SATIBHA", job_no:"1/2 KG", paper_gsm:100, reel_size:45.5, roll_size:45.5, cutting_size:29.5, qty:1700},
+    ] },
+
+  { key:"pasting", unit:2, label:"Pasting", qtyField:"total_sheets",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"customer_name", label:"Customer Name", type:"text"},
+      {key:"item_name", label:"Item Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_ply", label:"No. of Ply", type:"text"},
+      {key:"total_sheets", label:"Total Sheets", type:"number", required:true},
+      {key:"planned", label:"Planned Sheets", type:"number"},
+    ], seed:[
+      {date:"2026-08-01", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:1000},
+      {date:"2026-08-01", customer_name:"PURPLLE 25 NO", item_name:"PURPLLE 25 NO", no_of_ply:"3 PLY", total_sheets:4900},
+      {date:"2026-08-01", customer_name:"PURPLLE 26 NO", item_name:"PURPLLE 26 NO", no_of_ply:"3 PLY", total_sheets:800},
+      {date:"2026-08-02", customer_name:"PURPLLE 26 NO", item_name:"PURPLLE 26 NO", no_of_ply:"3 PLY", total_sheets:1020},
+      {date:"2026-08-02", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:3240},
+      {date:"2026-08-03", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:2000},
+      {date:"2026-08-03", customer_name:"ARIHANT", item_name:"34X32", no_of_ply:"3 PLY", total_sheets:2000},
+      {date:"2026-08-03", customer_name:"ARIHANT", item_name:"32X21", no_of_ply:"3 PLY", total_sheets:2100},
+      {date:"2026-08-04", customer_name:"SATIBHA", item_name:"SATIBHA 1/2 KG", no_of_ply:"3 PLY", total_sheets:4550},
+      {date:"2026-08-04", customer_name:"TOYO", item_name:"SWGGY BOX", no_of_ply:"3 PLY", total_sheets:2400},
+      {date:"2026-08-05", customer_name:"TOYO", item_name:"SWGGY BOX", no_of_ply:"3 PLY", total_sheets:1000},
+      {date:"2026-08-05", customer_name:"TENXU", item_name:"SMALL", no_of_ply:"3 PLY", total_sheets:980},
+      {date:"2026-08-05", customer_name:"TENXU", item_name:"BIG", no_of_ply:"3 PLY", total_sheets:2300},
+      {date:"2026-08-05", customer_name:"PURPLLE 20 NO", item_name:"PURPLLE 20 NO", no_of_ply:"3 PLY", total_sheets:7950},
+    ] },
+
+  { key:"autodie", unit:3, label:"Autodie", qtyField:"qty",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"sheet_size", label:"Sheet Size", type:"text"},
+      {key:"qty", label:"QTY", type:"number", required:true},
+      {key:"planned", label:"Planned QTY", type:"number"},
+    ], seed:[] },
+
+  { key:"folder_gluer", unit:3, label:"Folder Gluer", qtyField:"quantity",
+    fields:[
+      {key:"date", label:"Date", type:"date", required:true},
+      {key:"stage_name", label:"Stage Name", type:"text"},
+      {key:"job_name", label:"Job Name", type:"text"},
+      {key:"job_no", label:"Job No.", type:"text"},
+      {key:"no_of_pin", label:"No. of Pin", type:"text"},
+      {key:"quantity", label:"Quantity", type:"number", required:true},
+      {key:"planned", label:"Planned Quantity", type:"number"},
+    ], seed:[] },
+];
+
+const SCRAP_TYPES = ["Bamboo Scrap", "Paper Scrap", "Board Scrap", "Corrugated Scrap", "Other"];
+
+const UNIT_COLOR = {1:"var(--u1)", 2:"var(--u2)", 3:"var(--u3)"};
+const MACHINE_BY_KEY = Object.fromEntries(MACHINES.map(m=>[m.key,m]));
+
+/* ================= COMPUTED-FIELD FORMULAS ================= */
+function round2(n){ return isFinite(n) ? Math.round((n+Number.EPSILON)*100)/100 : 0; }
+
+const COMPUTE_FNS = {
+  board_plant: v => (Number(v.quantity)||0) * (Number(v.per_sheet_weight)||0),
+  corrugation: v => {
+    const roll=Number(v.roll_size)||0, cut=Number(v.cutting_size)||0;
+    const topGsm=Number(v.top_gsm)||0, flutingGsm=Number(v.fluting_gsm)||0;
+    const qty=Number(v.qty)||0;
+    return roll*cut*(topGsm+flutingGsm+flutingGsm/2)/1550/1000*qty;
+  },
+  sheater: v => {
+    const roll=Number(v.roll_size)||0, cut=Number(v.cutting_size)||0;
+    const gsm=Number(v.paper_gsm)||0, qty=Number(v.qty)||0;
+    return roll*cut*gsm/1550/1000*qty;
+  },
+};
+
+const FORMULA_NOTES = {
+  board_plant: "Total Weight is calculated automatically: Quantity × Per Sheet Weight.",
+  corrugation: "Weight is calculated automatically: Roll Size × Cutting Size × (Top GSM + Fluting GSM + Fluting GSM ÷ 2) ÷ 1550 ÷ 1000 × QTY.",
+  sheater: "Weight is calculated automatically: Roll Size × Cutting Size × Paper GSM ÷ 1550 ÷ 1000 × QTY.",
+};
+
+/* ================= SUPABASE ================= */
+const SUPABASE_URL = "https://suofbqldpzelusgqlybm.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1b2ZicWxkcHplbHVzZ3FseWJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NDg2OTIsImV4cCI6MjEwMjEyNDY5Mn0.TnXVIF9L9STRMi4Xl-TfTV16Y7hBpcliCPrXFQxS2c8";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Every render function in this file reads synchronously from this in-memory
+// cache. Supabase is the source of truth; this object just mirrors it so the
+// UI doesn't need to be rewritten to be async everywhere.
+let store = { data:{}, scrap:[] };
+MACHINES.forEach(m=> store.data[m.key] = []);
+
+function genId(){ return "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function setConnStatus(text, kind){
+  const el = document.getElementById("conn-status");
+  if(!el) return;
+  el.textContent = text;
+  el.className = "conn-status " + (kind||"");
+}
+
+// DB rows use entry_date/machine_key columns; the rest of the app works with
+// {id, date, ...fields}. Convert both directions at the edge so nothing else
+// in the file needs to know about the database's column names.
+function rowFromDb(dbRow){
+  const {entry_date, machine_key, created_at, updated_at, ...rest} = dbRow;
+  return {id: dbRow.id, date: entry_date, ...rest};
+}
+function scrapFromDb(dbRow){
+  return {id: dbRow.id, date: dbRow.entry_date, unit: dbRow.unit, type: dbRow.type, weight: dbRow.weight};
+}
+
+/* ---- Last-updated timestamp, tracked from every row's updated_at column ---- */
+let lastUpdatedAt = null;
+function trackLastUpdated(ts){
+  if(!ts) return;
+  if(!lastUpdatedAt || new Date(ts) > new Date(lastUpdatedAt)) lastUpdatedAt = ts;
+}
+function renderLastUpdated(){
+  const el = document.getElementById("last-updated");
+  if(!el) return;
+  if(!lastUpdatedAt){ el.textContent = "No data yet"; return; }
+  const d = new Date(lastUpdatedAt);
+  el.textContent = "Last updated: " + d.toLocaleString("en-IN", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"});
+}
+
+async function fetchAllFromSupabase(){
+  const { data: entries, error: err1 } = await sb.from("machine_entries").select("*");
+  if(err1) throw err1;
+  MACHINES.forEach(m=> store.data[m.key] = []);
+  (entries||[]).forEach(r=>{
+    if(store.data[r.machine_key]) store.data[r.machine_key].push(rowFromDb(r));
+    trackLastUpdated(r.updated_at);
+  });
+
+  const { data: scrap, error: err2 } = await sb.from("scrap_entries").select("*");
+  if(err2) throw err2;
+  store.scrap = (scrap||[]).map(r=>{ trackLastUpdated(r.updated_at); return scrapFromDb(r); });
+
+  renderLastUpdated();
+}
+
+// One-time upload of whatever was already sitting in this browser's local
+// storage from before Supabase was connected, so nothing already entered
+// gets lost. Runs once per browser (flagged), then Supabase takes over.
+const LEGACY_STORE_KEY = "bgsg_dashboard_v2";
+const MIGRATION_FLAG_KEY = "bgsg_supabase_migrated_v1";
+async function migrateLocalStorageOnce(){
+  if(localStorage.getItem(MIGRATION_FLAG_KEY)) return;
+  const raw = localStorage.getItem(LEGACY_STORE_KEY);
+  if(!raw){ localStorage.setItem(MIGRATION_FLAG_KEY, "done"); return; }
+
+  let legacy;
+  try{ legacy = JSON.parse(raw); }catch(e){ localStorage.setItem(MIGRATION_FLAG_KEY, "done"); return; }
+
+  for(const m of MACHINES){
+    const rows = (legacy.data && legacy.data[m.key]) || [];
+    if(rows.length === 0) continue;
+    const payload = rows.map(r=>{
+      const {id, date, ...rest} = r;
+      return {machine_key:m.key, unit:m.unit, entry_date: date||null, ...rest};
+    });
+    const { error } = await sb.from("machine_entries").insert(payload);
+    if(error) throw error;
+  }
+
+  const scrapRows = legacy.scrap || [];
+  if(scrapRows.length > 0){
+    const payload = scrapRows.map(r=>({entry_date:r.date, unit:r.unit, type:r.type, weight:r.weight}));
+    const { error } = await sb.from("scrap_entries").insert(payload);
+    if(error) throw error;
+  }
+
+  localStorage.setItem(MIGRATION_FLAG_KEY, "done");
+}
+
+/* ================= HELPERS ================= */
+function fmt(n){ return Number(n||0).toLocaleString("en-IN", {maximumFractionDigits:2}); }
+function fmtDate(iso){ if(!iso) return "—"; return new Date(iso+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
+function matchPill(actual, plan){
+  if(!plan || plan<=0) return '<span class="pill none">—</span>';
+  const pct = (actual/plan)*100;
+  const cls = pct>=95 ? "good" : pct>=75 ? "warn" : "bad";
+  return `<span class="pill ${cls}">${pct.toFixed(1)}%</span>`;
+}
+function capClass(actual, plan){
+  if(!plan || plan<=0) return "none";
+  const pct = (actual/plan)*100;
+  return pct>=95 ? "good" : pct>=75 ? "warn" : "bad";
+}
+function capBarHTML(actual, plan, size){
+  const cls = capClass(actual, plan);
+  const pct = (plan && plan>0) ? (actual/plan)*100 : 0;
+  const width = Math.min(pct, 100);
+  const trackCls = size==="lg" ? "cap-track-lg" : "cap-bar-track";
+  const fillCls = size==="lg" ? "cap-fill-lg" : "cap-bar-fill";
+  return `<div class="${trackCls}"><div class="${fillCls} ${cls}" style="width:${width}%"></div></div>`;
+}
+
+/* ================= GENERIC FILTER BAR (Dashboard, every machine tab, Scrap) ================= */
+function filterFieldsHTML(prefix){
+  return `
+    <div class="field">
+      <label>View</label>
+      <select id="${prefix}-mode">
+        <option value="all">All Time</option>
+        <option value="date">Specific Date</option>
+        <option value="month">Specific Month</option>
+      </select>
+    </div>
+    <div class="field" id="${prefix}-date-field" style="display:none;">
+      <label>Date</label>
+      <input type="date" id="${prefix}-date-input">
+    </div>
+    <div class="field" id="${prefix}-month-field" style="display:none;">
+      <label>Month</label>
+      <input type="month" id="${prefix}-month-input">
+    </div>
+    <div class="field field-btns">
+      <button type="button" class="ghost-btn" id="${prefix}-reset-btn">Reset filter</button>
+    </div>
+    <span class="filter-summary" id="${prefix}-summary">Showing: All Time</span>
+  `;
+}
+function rowMatchesGenericFilter(dateStr, filterObj){
+  if(filterObj.mode==="all") return true;
+  if(!dateStr || !filterObj.value) return false;
+  if(filterObj.mode==="date") return dateStr===filterObj.value;
+  if(filterObj.mode==="month") return dateStr.slice(0,7)===filterObj.value;
+  return true;
+}
+function wireFilterBar(prefix, filterObj, onChange){
+  const modeSel = document.getElementById(`${prefix}-mode`);
+  const dateWrap = document.getElementById(`${prefix}-date-field`);
+  const monthWrap = document.getElementById(`${prefix}-month-field`);
+  const dateInput = document.getElementById(`${prefix}-date-input`);
+  const monthInput = document.getElementById(`${prefix}-month-input`);
+  const summary = document.getElementById(`${prefix}-summary`);
+  const resetBtn = document.getElementById(`${prefix}-reset-btn`);
+  if(!modeSel) return;
+
+  function updateSummary(){
+    if(filterObj.mode==="all") summary.textContent = "Showing: All Time";
+    else if(filterObj.mode==="date") summary.textContent = filterObj.value ? "Showing: "+fmtDate(filterObj.value) : "Showing: pick a date";
+    else if(filterObj.mode==="month") summary.textContent = filterObj.value ? "Showing: "+new Date(filterObj.value+"-01T00:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}) : "Showing: pick a month";
+  }
+  modeSel.addEventListener("change", ()=>{
+    filterObj.mode = modeSel.value; filterObj.value = null;
+    dateWrap.style.display = modeSel.value==="date" ? "flex" : "none";
+    monthWrap.style.display = modeSel.value==="month" ? "flex" : "none";
+    dateInput.value = ""; monthInput.value = "";
+    updateSummary(); onChange();
+  });
+  dateInput.addEventListener("change", ()=>{ filterObj.value = dateInput.value; updateSummary(); onChange(); });
+  monthInput.addEventListener("change", ()=>{ filterObj.value = monthInput.value; updateSummary(); onChange(); });
+  resetBtn.addEventListener("click", ()=>{
+    filterObj.mode="all"; filterObj.value=null;
+    modeSel.value="all"; dateWrap.style.display="none"; monthWrap.style.display="none";
+    dateInput.value=""; monthInput.value="";
+    updateSummary(); onChange();
+  });
+  updateSummary();
+}
+
+/* ================= DASHBOARD FILTER ================= */
+let dashFilter = {mode:"all", value:null};
+function rowMatchesFilter(dateStr){ return rowMatchesGenericFilter(dateStr, dashFilter); }
+function machineActual(key){
+  const m = MACHINE_BY_KEY[key];
+  return (store.data[key]||[]).filter(r=>rowMatchesFilter(r.date)).reduce((s,r)=> s + (Number(r[m.qtyField])||0), 0);
+}
+function machineActualUnfiltered(key){
+  const m = MACHINE_BY_KEY[key];
+  return (store.data[key]||[]).reduce((s,r)=> s + (Number(r[m.qtyField])||0), 0);
+}
+// Planned is now logged alongside Actual on every row (each machine's own "Planned" field),
+// so it's summed the same way — and respects the same date/month Dashboard filter.
+function machinePlanned(key){
+  return (store.data[key]||[]).filter(r=>rowMatchesFilter(r.date)).reduce((s,r)=> s + (Number(r.planned)||0), 0);
+}
+// Board Plant, Corrugation and Sheater are tracked by Weight (their qtyField points at a
+// computed weight field); everything else is tracked by piece/sheet Quantity. Keep the two
+// bases separate everywhere they're totalled — kilograms and piece-counts can't be added together.
+function machineBasis(m){
+  const f = m.fields.find(x=>x.key===m.qtyField);
+  return (f && f.computed) ? "weight" : "qty";
+}
+function initDashboardFilter(){
+  wireFilterBar("filter", dashFilter, renderDashboard);
+}
+
+/* ================= PER-MACHINE + SCRAP VIEW FILTERS (item 3) ================= */
+const machineFilters = {};
+MACHINES.forEach(m=> machineFilters[m.key] = {mode:"all", value:null});
+let scrapDateFilter = {mode:"all", value:null};
+
+/* ================= PER-COLUMN SEARCH + SORT ("Filter like this can search any data") ================= */
+const columnStates = {}; // stateKey (machine key, or "scrap") -> {search:{colKey:text}, sort:{col,dir}}
+MACHINES.forEach(m=> columnStates[m.key] = {search:{}, sort:{col:null, dir:1}});
+columnStates.scrap = {search:{}, sort:{col:null, dir:1}};
+
+function smartTheadHTML(stateKey, columns){
+  const labelCells = columns.map(c=>
+    `<th class="sortable" data-sort-col="${c.key}" data-state="${stateKey}">${c.label} <span class="sort-arrow" data-sort-col="${c.key}" data-state="${stateKey}">&#8597;</span></th>`
+  ).join("") + `<th>Actions</th>`;
+  const searchCells = columns.map(c=>
+    `<th class="search-th"><div class="search-box"><span class="search-icon">&#128269;</span><input type="text" class="col-search-input" data-state="${stateKey}" data-col="${c.key}" placeholder="Search"></div></th>`
+  ).join("") + `<th class="search-th blank-th"></th>`;
+  return `<thead><tr class="label-row">${labelCells}</tr><tr class="search-row">${searchCells}</tr></thead>`;
+}
+
+function updateSortArrows(container, stateKey, sort){
+  container.querySelectorAll(`.sort-arrow[data-state="${stateKey}"]`).forEach(arrow=>{
+    arrow.classList.remove("active");
+    arrow.innerHTML = "&#8597;";
+    if(arrow.dataset.sortCol === sort.col){
+      arrow.classList.add("active");
+      arrow.innerHTML = sort.dir===1 ? "&#8593;" : "&#8595;";
+    }
+  });
+}
+
+function wireSmartTableHeader(table, onChange){
+  if(!table) return;
+  table.querySelectorAll(".col-search-input").forEach(inp=>{
+    inp.addEventListener("input", ()=>{
+      const stateKey = inp.dataset.state, col = inp.dataset.col;
+      columnStates[stateKey].search[col] = inp.value;
+      onChange();
+    });
+  });
+  // Only wire the <th> itself, not the arrow span inside it too — the span's data-sort-col
+  // is used purely for updateSortArrows() to find/highlight it. If both were wired, a click on
+  // the span would bubble up to the th and fire the toggle twice (span, then th), silently
+  // canceling itself out every other click.
+  table.querySelectorAll("th[data-sort-col]").forEach(el=>{
+    el.addEventListener("click", ()=>{
+      const stateKey = el.dataset.state, col = el.dataset.sortCol;
+      const st = columnStates[stateKey];
+      if(st.sort.col === col) st.sort.dir *= -1;
+      else { st.sort.col = col; st.sort.dir = 1; }
+      updateSortArrows(table, stateKey, st.sort);
+      onChange();
+    });
+  });
+}
+
+// Matches a query against both the raw cell value and its formatted display text,
+// so searching works whether someone types the raw number or the formatted date/text.
+function columnValueMatches(rawVal, displayVal, query){
+  const q = (query||"").trim().toLowerCase();
+  if(!q) return true;
+  const rawStr = (rawVal===null||rawVal===undefined) ? "" : String(rawVal).toLowerCase();
+  const dispStr = String(displayVal||"").toLowerCase();
+  return rawStr.includes(q) || dispStr.includes(q);
+}
+
+function sortByColumn(rows, sort, valueGetter, isNumeric){
+  if(!sort.col) return rows;
+  return [...rows].sort((a,b)=>{
+    let av = valueGetter(a, sort.col), bv = valueGetter(b, sort.col);
+    if(isNumeric(sort.col)){
+      av = Number(av)||0; bv = Number(bv)||0;
+      return sort.dir*(av-bv);
+    }
+    av = (av===null||av===undefined) ? "" : String(av);
+    bv = (bv===null||bv===undefined) ? "" : String(bv);
+    return sort.dir*av.localeCompare(bv);
+  });
+}
+
+/* ================= SIDEBAR + FLYOUT NAVIGATION ================= */
+let openFlyoutUnit = null;
+
+function showPanel(key){
+  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+  document.getElementById("panel-"+key).classList.add("active");
+}
+function setActiveSidebar(which){
+  document.querySelectorAll(".side-item").forEach(el=>el.classList.remove("active"));
+  if(which==="dashboard"){
+    document.querySelector('[data-nav="dashboard"]').classList.add("active");
+  } else if(which==="scrap"){
+    document.querySelector('[data-nav="scrap"]').classList.add("active");
+  } else if(which){
+    const el = document.querySelector(`[data-unit="${which}"]`);
+    if(el) el.classList.add("active");
+  }
+}
+function toggleFlyout(u, btn){
+  if(openFlyoutUnit === u){ closeFlyout(); return; }
+  closeFlyout();
+  const fly = document.getElementById(`flyout-${u}`);
+  fly.style.top = btn.offsetTop + "px";
+  fly.style.left = document.getElementById("sidebar").offsetWidth + "px";
+  fly.classList.add("show");
+  document.getElementById("flyout-overlay").style.display = "block";
+  openFlyoutUnit = u;
+}
+function closeFlyout(){
+  if(openFlyoutUnit!==null){
+    document.getElementById(`flyout-${openFlyoutUnit}`).classList.remove("show");
+    document.getElementById("flyout-overlay").style.display = "none";
+    openFlyoutUnit = null;
+  }
+}
+
+function buildSidebar(){
+  const sidebar = document.getElementById("sidebar");
+  sidebar.innerHTML = `<div class="side-section-label">Overview</div>` +
+    `<div class="side-item active" data-nav="dashboard"><span class="side-icon">&#8962;</span>Dashboard</div>` +
+    `<div class="side-item" data-nav="scrap"><span class="side-icon">&#9851;</span>Scrap</div>` +
+    `<div class="side-section-label">Units</div>` +
+    [1,2,3].map(u=>`<div class="side-item" data-unit="${u}"><span class="side-icon">&#9881;</span>Unit ${u}<span class="chev">&rsaquo;</span></div>`).join("");
+
+  sidebar.querySelector('[data-nav="dashboard"]').addEventListener("click", ()=>{
+    closeFlyout();
+    setActiveSidebar("dashboard");
+    showPanel("dashboard");
+  });
+  sidebar.querySelector('[data-nav="scrap"]').addEventListener("click", ()=>{
+    closeFlyout();
+    setActiveSidebar("scrap");
+    showPanel("scrap");
+  });
+
+  [1,2,3].forEach(u=>{
+    const btn = sidebar.querySelector(`[data-unit="${u}"]`);
+    const machines = MACHINES.filter(m=>m.unit===u);
+    const fly = document.createElement("div");
+    fly.className = "flyout";
+    fly.id = `flyout-${u}`;
+    fly.innerHTML = `
+      <div class="fy-head">
+        <div class="fy-icon">&#9881;</div>
+        <div>
+          <div class="fy-title">Unit ${u}</div>
+          <div class="fy-desc">${machines.map(m=>m.label).join(" · ")}</div>
+        </div>
+      </div>
+      <span class="fy-link" data-jump-unit="${u}">View Unit ${u} on Dashboard &rarr;</span>
+      <hr>
+      <div class="fy-label">Machines</div>
+      ${machines.map(m=>`<div class="fy-page" data-machine="${m.key}"><span class="fy-page-icon">&#9998;</span>${m.label}<span class="fy-arrow">&#8599;</span></div>`).join("")}
+    `;
+    sidebar.appendChild(fly);
+
+    btn.addEventListener("click", e=>{ e.stopPropagation(); toggleFlyout(u, btn); });
+
+    fly.querySelectorAll("[data-machine]").forEach(row=>{
+      row.addEventListener("click", ()=>{
+        const key = row.dataset.machine;
+        closeFlyout();
+        setActiveSidebar(String(u));
+        showPanel(key);
+      });
+    });
+    fly.querySelector("[data-jump-unit]").addEventListener("click", ()=>{
+      closeFlyout();
+      setActiveSidebar("dashboard");
+      showPanel("dashboard");
+    });
+  });
+
+  document.addEventListener("click", e=>{
+    if(!e.target.closest(".sidebar") && !e.target.closest("#flyout-overlay")) return;
+    if(!e.target.closest(".flyout") && !e.target.closest('[data-unit]')) closeFlyout();
+  });
+  document.getElementById("flyout-overlay").addEventListener("click", closeFlyout);
+}
+
+/* ================= DASHBOARD ================= */
+function unitHasBasis(u, basis){ return MACHINES.some(m=>m.unit===u && machineBasis(m)===basis); }
+
+function computeDashboardTotals(){
+  const perMachine = {};
+  const unitTotals = {
+    1:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+    2:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+    3:{qty:{p:0,a:0}, weight:{p:0,a:0}},
+  };
+  const grand = {qty:{p:0,a:0}, weight:{p:0,a:0}};
+
+  MACHINES.forEach(m=>{
+    const actual = machineActual(m.key);
+    const planned = machinePlanned(m.key);
+    const basis = machineBasis(m);
+    perMachine[m.key] = {actual, planned, basis};
+    unitTotals[m.unit][basis].p += planned; unitTotals[m.unit][basis].a += actual;
+    grand[basis].p += planned; grand[basis].a += actual;
+  });
+  return {perMachine, unitTotals, grand};
+}
+
+function basisLine(t, unitLabel){
+  const pct = t.p>0 ? ((t.a/t.p)*100).toFixed(1)+"%" : "—";
+  return `<div class="val">${fmt(t.a)} <span style="font-size:12px;color:var(--muted);font-weight:500;">${unitLabel}</span></div>
+    <div class="sub">Planned: ${fmt(t.p)} &nbsp;·&nbsp; Match: ${pct}</div>
+    ${capBarHTML(t.a, t.p)}`;
+}
+
+function renderUnitCards(totals){
+  const cardsWrap = document.getElementById("unit-cards");
+  cardsWrap.innerHTML = "";
+  [1,2,3].forEach(u=>{
+    const hasQty = unitHasBasis(u, "qty");
+    const hasWeight = unitHasBasis(u, "weight");
+    let body = `<div class="lbl"><span class="dot" style="background:${UNIT_COLOR[u]}"></span>Unit ${u}</div>`;
+    if(hasQty) body += basisLine(totals.unitTotals[u].qty, "qty");
+    if(hasWeight) body += `<div style="margin-top:${hasQty?'12px':'0'};">${basisLine(totals.unitTotals[u].weight, "kg")}</div>`;
+    cardsWrap.innerHTML += `<div class="card" style="--accent-bar:${UNIT_COLOR[u]};">${body}</div>`;
+  });
+  cardsWrap.innerHTML += `
+    <div class="card" style="--accent-bar:var(--accent);border-color:var(--accent);">
+      <div class="lbl">All Units</div>
+      ${basisLine(totals.grand.qty, "qty")}
+      <div style="margin-top:12px;">${basisLine(totals.grand.weight, "kg")}</div>
+    </div>`;
+}
+
+function renderCapacityOverview(totals){
+  const wrap = document.getElementById("capacity-overview");
+  if(!wrap) return;
+  wrap.innerHTML = MACHINES.map(m=>{
+    const {actual, planned} = totals.perMachine[m.key];
+    const pct = planned>0 ? (actual/planned)*100 : null;
+    const pctText = pct===null ? "—" : pct.toFixed(0)+"%";
+    return `
+      <div class="cap-row-line">
+        <div class="cap-name"><span class="dot" style="background:${UNIT_COLOR[m.unit]}"></span>${m.label}</div>
+        ${capBarHTML(actual, planned, "lg")}
+        <div class="cap-pct-num">${pctText}</div>
+      </div>`;
+  }).join("");
+}
+
+// Planned and Actual now both come entirely from the rows logged on each machine's own
+// page (every row has its own Planned field alongside Actual), so the Dashboard table is
+// fully computed/read-only — no more typing directly into it.
+function renderDashboard(){
+  const totals = computeDashboardTotals();
+  const tbody = document.getElementById("machine-tbody");
+  tbody.innerHTML = "";
+  let lastUnit = null;
+
+  MACHINES.forEach(m=>{
+    const {actual, planned, basis} = totals.perMachine[m.key];
+    if(m.unit !== lastUnit){
+      tbody.innerHTML += `<tr class="unit-head"><td colspan="5">Unit ${m.unit}</td></tr>`;
+      lastUnit = m.unit;
+    }
+    const basisTag = basis==="weight" ? ` <span style="color:var(--muted);font-weight:400;font-size:11.5px;">(by Weight, kg)</span>` : "";
+    tbody.innerHTML += `
+      <tr>
+        <td><span class="dot" style="background:${UNIT_COLOR[m.unit]}"></span>Unit ${m.unit}</td>
+        <td>${m.label}${basisTag}</td>
+        <td>${planned>0 ? fmt(planned) : "—"}</td>
+        <td>${fmt(actual)}</td>
+        <td><div class="cap-cell">${matchPill(actual, planned)}${capBarHTML(actual, planned)}</div></td>
+      </tr>`;
+  });
+
+  tbody.innerHTML += `
+    <tr class="total-row">
+      <td colspan="2">TOTAL — Quantity Machines</td>
+      <td>${fmt(totals.grand.qty.p)}</td>
+      <td>${fmt(totals.grand.qty.a)}</td>
+      <td><div class="cap-cell">${matchPill(totals.grand.qty.a, totals.grand.qty.p)}${capBarHTML(totals.grand.qty.a, totals.grand.qty.p)}</div></td>
+    </tr>
+    <tr class="total-row">
+      <td colspan="2">TOTAL — Weight Machines (kg)</td>
+      <td>${fmt(totals.grand.weight.p)}</td>
+      <td>${fmt(totals.grand.weight.a)}</td>
+      <td><div class="cap-cell">${matchPill(totals.grand.weight.a, totals.grand.weight.p)}${capBarHTML(totals.grand.weight.a, totals.grand.weight.p)}</div></td>
+    </tr>`;
+
+  renderUnitCards(totals);
+  renderCapacityOverview(totals);
+}
+
+function exportDashboardToExcel(){
+  const totals = computeDashboardTotals();
+  const rows = MACHINES.map(m=>{
+    const {actual, planned, basis} = totals.perMachine[m.key];
+    return {
+      Unit: `Unit ${m.unit}`,
+      Machine: m.label,
+      Basis: basis==="weight" ? "Weight (kg)" : "Quantity",
+      Planned: planned,
+      Actual: actual,
+      "Match %": planned>0 ? Number(((actual/planned)*100).toFixed(1)) : ""
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Dashboard Summary");
+  XLSX.writeFile(wb, "BGSG_Dashboard_Summary.xlsx");
+}
+
+/* ================= SCRAP TRACKING (Unit 1 / 2 / 3) ================= */
+let scrapEditingId = null;
+let scrapUnitFilter = "all";
+
+function buildScrapPanel(){
+  const panel = document.getElementById("panel-scrap");
+  panel.innerHTML = `
+    <div class="banner">
+      Log scrap by Date, Unit, Type and Weight. Use the filters below to view scrap for one unit, a specific date/month, or all of them together.
+    </div>
+    <div class="cards" id="scrap-cards"></div>
+    <div class="entry-card">
+      <h3><span id="scrap-form-title">Add Scrap Entry</span></h3>
+      <form id="scrap-form">
+        <div class="form-row">
+          <div class="field">
+            <label>Date *</label>
+            <input type="date" id="scrap-date" required>
+          </div>
+          <div class="field">
+            <label>Unit *</label>
+            <select id="scrap-unit">
+              <option value="1">Unit 1</option>
+              <option value="2">Unit 2</option>
+              <option value="3">Unit 3</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Type *</label>
+            <select id="scrap-type">
+              ${SCRAP_TYPES.map(t=>`<option value="${t}">${t}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label>Weight (kg) *</label>
+            <input type="number" step="any" min="0" id="scrap-weight" placeholder="required">
+          </div>
+          <div class="field field-btns">
+            <button type="submit" class="primary-btn" id="scrap-submit">Add Row</button>
+            <button type="button" class="ghost-btn" id="scrap-cancel" style="display:none;">Cancel</button>
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="filter-bar">
+      <div class="field">
+        <label>Filter by unit</label>
+        <select id="scrap-unit-filter">
+          <option value="all">All Units</option>
+          <option value="1">Unit 1</option>
+          <option value="2">Unit 2</option>
+          <option value="3">Unit 3</option>
+        </select>
+      </div>
+      ${filterFieldsHTML("sfilter")}
+    </div>
+    <div class="table-toolbar">
+      <div class="count-note" id="scrap-count"></div>
+      <div class="toolbar-actions">
+        <button type="button" class="ghost-btn" id="scrap-export">⬇ Export Excel</button>
+        <button type="button" class="ghost-btn" id="scrap-import-btn">⬆ Import Excel</button>
+        <input type="file" id="scrap-import-file" accept=".xlsx,.xls,.csv" style="display:none;">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="scrap-table">
+        ${smartTheadHTML("scrap", [{key:"date",label:"Date"},{key:"unit",label:"Unit"},{key:"type",label:"Type"},{key:"weight",label:"Weight (kg)"}])}
+        <tbody id="scrap-tbody"></tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("scrap-form").addEventListener("submit", e=>{
+    e.preventDefault();
+    submitScrapForm();
+  });
+  document.getElementById("scrap-cancel").addEventListener("click", exitScrapEdit);
+  document.getElementById("scrap-unit-filter").addEventListener("change", e=>{
+    scrapUnitFilter = e.target.value;
+    renderScrapTable();
+  });
+  wireFilterBar("sfilter", scrapDateFilter, renderScrapTable);
+  wireSmartTableHeader(document.getElementById("scrap-table"), renderScrapTable);
+
+  document.getElementById("scrap-export").addEventListener("click", exportScrapToExcel);
+  document.getElementById("scrap-import-btn").addEventListener("click", ()=> document.getElementById("scrap-import-file").click());
+  document.getElementById("scrap-import-file").addEventListener("change", e=>{
+    const file = e.target.files[0];
+    if(file) importScrapFromExcel(file);
+    e.target.value = "";
+  });
+}
+
+async function submitScrapForm(){
+  const date = document.getElementById("scrap-date").value;
+  const unit = Number(document.getElementById("scrap-unit").value);
+  const type = document.getElementById("scrap-type").value;
+  const weightRaw = document.getElementById("scrap-weight").value;
+  if(!date){ alert("Please select a date."); return; }
+  if(weightRaw === ""){ alert("Weight is required."); return; }
+  const weight = Number(weightRaw);
+
+  const submitBtn = document.getElementById("scrap-submit");
+  const originalLabel = submitBtn.textContent;
+  const editId = scrapEditingId;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving…";
+
+  try{
+    if(editId){
+      const { data, error } = await sb.from("scrap_entries")
+        .update({entry_date:date, unit, type, weight}).eq("id", editId).select().single();
+      if(error) throw error;
+      const idx = store.scrap.findIndex(r=>r.id===editId);
+      if(idx>-1) store.scrap[idx] = scrapFromDb(data);
+      trackLastUpdated(data.updated_at); renderLastUpdated();
+    } else {
+      const { data, error } = await sb.from("scrap_entries")
+        .insert({entry_date:date, unit, type, weight}).select().single();
+      if(error) throw error;
+      store.scrap.push(scrapFromDb(data));
+      trackLastUpdated(data.updated_at); renderLastUpdated();
+    }
+  }catch(err){
+    alert("Could not save to Supabase:\n" + (err.message || err));
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalLabel;
+    return;
+  }
+
+  submitBtn.disabled = false;
+  if(editId){ exitScrapEdit(); } else { submitBtn.textContent = originalLabel; }
+
+  document.getElementById("scrap-weight").value = "";
+  renderScrapTable();
+}
+
+function exitScrapEdit(){
+  scrapEditingId = null;
+  document.getElementById("scrap-form-title").textContent = "Add Scrap Entry";
+  document.getElementById("scrap-submit").textContent = "Add Row";
+  document.getElementById("scrap-cancel").style.display = "none";
+}
+
+function startEditScrapRow(id){
+  const row = store.scrap.find(r=>r.id===id);
+  if(!row) return;
+  scrapEditingId = id;
+  document.getElementById("scrap-date").value = row.date || "";
+  document.getElementById("scrap-unit").value = row.unit;
+  document.getElementById("scrap-type").value = row.type;
+  document.getElementById("scrap-weight").value = row.weight ?? "";
+  document.getElementById("scrap-form-title").textContent = "Edit Scrap Entry";
+  document.getElementById("scrap-submit").textContent = "Update Row";
+  document.getElementById("scrap-cancel").style.display = "inline-block";
+  document.getElementById("panel-scrap").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function deleteScrapRow(id){
+  if(!confirm("Delete this scrap entry?")) return;
+  try{
+    const { error } = await sb.from("scrap_entries").delete().eq("id", id);
+    if(error) throw error;
+  }catch(err){
+    alert("Could not delete from Supabase:\n" + (err.message || err));
+    return;
+  }
+  store.scrap = store.scrap.filter(r=>r.id!==id);
+  if(scrapEditingId===id) exitScrapEdit();
+  renderScrapTable();
+}
+
+function renderScrapCards(){
+  const wrap = document.getElementById("scrap-cards");
+  if(!wrap) return;
+  wrap.innerHTML = "";
+  const totals = {1:0, 2:0, 3:0};
+  store.scrap.forEach(r=>{ totals[r.unit] = (totals[r.unit]||0) + (Number(r.weight)||0); });
+  [1,2,3].forEach(u=>{
+    wrap.innerHTML += `
+      <div class="card" style="--accent-bar:${UNIT_COLOR[u]};">
+        <div class="lbl"><span class="dot" style="background:${UNIT_COLOR[u]}"></span>Unit ${u} — Scrap</div>
+        <div class="val">${fmt(totals[u])} <span style="font-size:12px;color:var(--muted);font-weight:500;">kg</span></div>
+      </div>`;
+  });
+  const grand = totals[1]+totals[2]+totals[3];
+  wrap.innerHTML += `
+    <div class="card" style="--accent-bar:var(--accent);border-color:var(--accent);">
+      <div class="lbl">All Units — Scrap</div>
+      <div class="val">${fmt(grand)} <span style="font-size:12px;color:var(--muted);font-weight:500;">kg</span></div>
+    </div>`;
+}
+
+const SCRAP_CELL_TEXT = {
+  date: r=> fmtDate(r.date),
+  unit: r=> "Unit "+r.unit,
+  type: r=> r.type,
+  weight: r=> fmt(r.weight),
+};
+
+function renderScrapTable(){
+  renderScrapCards();
+  const tbody = document.getElementById("scrap-tbody");
+  if(!tbody) return;
+  const colState = columnStates.scrap;
+  const rows = store.scrap.filter(r=>
+    (scrapUnitFilter==="all" || String(r.unit)===scrapUnitFilter) &&
+    rowMatchesGenericFilter(r.date, scrapDateFilter) &&
+    Object.keys(colState.search).every(colKey=>
+      columnValueMatches(r[colKey], SCRAP_CELL_TEXT[colKey] ? SCRAP_CELL_TEXT[colKey](r) : r[colKey], colState.search[colKey])
+    )
+  );
+  const searchActive = Object.values(colState.search).some(v=>v && v.trim()!=="");
+  const totalWeight = rows.reduce((s,r)=> s+(Number(r.weight)||0), 0);
+  let countText = rows.length + " row" + (rows.length===1?"":"s") + " shown";
+  if(scrapUnitFilter!=="all" || scrapDateFilter.mode!=="all" || searchActive) countText += ` (of ${store.scrap.length} total)`;
+  countText += " · Total Weight: " + fmt(totalWeight) + " kg";
+  document.getElementById("scrap-count").textContent = countText;
+
+  if(rows.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="5">${store.scrap.length===0 ? "No scrap entries yet — add one above." : "No scrap entries match this filter/search."}</td></tr>`;
+    return;
+  }
+  const isNumeric = colKey => colKey==="weight" || colKey==="unit";
+  const sorted = colState.sort.col
+    ? sortByColumn(rows, colState.sort, (r,col)=>r[col], isNumeric)
+    : [...rows].sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  tbody.innerHTML = sorted.map(r=>`
+    <tr>
+      <td>${fmtDate(r.date)}</td>
+      <td><span class="dot" style="background:${UNIT_COLOR[r.unit]}"></span>Unit ${r.unit}</td>
+      <td>${r.type}</td>
+      <td>${fmt(r.weight)}</td>
+      <td>
+        <button class="row-btn" data-action="edit" data-id="${r.id}">Edit</button>
+        <button class="row-btn danger" data-action="delete" data-id="${r.id}">Delete</button>
+      </td>
+    </tr>`).join("");
+
+  tbody.querySelectorAll("button[data-action]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if(btn.dataset.action==="edit") startEditScrapRow(btn.dataset.id);
+      else deleteScrapRow(btn.dataset.id);
+    });
+  });
+}
+
+function exportScrapToExcel(){
+  const rows = store.scrap.map(r=>({
+    Date: r.date || "",
+    Unit: r.unit,
+    Type: r.type,
+    "Weight (kg)": r.weight
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows, {header:["Date","Unit","Type","Weight (kg)"]});
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Scrap");
+  XLSX.writeFile(wb, "BGSG_Scrap_Export.xlsx");
+}
+
+async function importScrapFromExcel(file){
+  let json;
+  try{
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, {type:"array", cellDates:true});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    json = XLSX.utils.sheet_to_json(ws, {defval:""});
+  }catch(err){
+    alert("Could not read that file:\n" + (err.message||err));
+    return;
+  }
+  if(json.length===0){ alert("No rows found in the file."); return; }
+
+  const payload = [];
+  for(const r of json){
+    const dateVal = r["Date"];
+    let date = "";
+    if(dateVal instanceof Date) date = dateVal.toISOString().slice(0,10);
+    else if(dateVal) date = String(dateVal).slice(0,10);
+    const unit = Number(r["Unit"]);
+    const type = String(r["Type"]||"").trim();
+    const weight = Number(r["Weight (kg)"]);
+    if(!date || ![1,2,3].includes(unit) || !type || !isFinite(weight)) continue;
+    payload.push({entry_date:date, unit, type, weight});
+  }
+  const skipped = json.length - payload.length;
+  if(payload.length===0){ alert("No valid rows to import. Make sure the file has Date, Unit, Type and Weight (kg) columns."); return; }
+  if(!confirm(`Import ${payload.length} scrap row(s)?` + (skipped>0 ? ` (${skipped} row(s) skipped — missing/invalid data)` : ""))) return;
+
+  try{
+    const { data, error } = await sb.from("scrap_entries").insert(payload).select();
+    if(error) throw error;
+    (data||[]).forEach(r=>{ store.scrap.push(scrapFromDb(r)); trackLastUpdated(r.updated_at); });
+    renderLastUpdated();
+    renderScrapTable();
+    alert(`Imported ${data.length} row(s) into Scrap.`);
+  }catch(err){
+    alert("Import failed:\n" + (err.message||err));
+  }
+}
+
+/* ================= MACHINE PANELS ================= */
+let editing = {}; // machineKey -> rowId currently being edited
+
+function exportHeader(f){ return f.exportLabel || f.label; }
+
+function fieldInputHTML(m, f){
+  const id = `f-${m.key}-${f.key}`;
+  const labelText = f.computed ? `${f.label} <span style="opacity:.6;text-transform:none;">(auto)</span>` : `${f.label}${f.required?" *":""}`;
+  if(f.computed){
+    return `<div class="field"><label>${labelText}</label><input type="number" id="${id}" readonly tabindex="-1"></div>`;
+  }
+  if(f.type==="date"){
+    return `<div class="field"><label>${labelText}</label><input type="date" id="${id}"></div>`;
+  }
+  if(f.type==="number"){
+    return `<div class="field"><label>${labelText}</label><input type="number" step="any" min="0" id="${id}" placeholder="${f.required?'':'optional'}"></div>`;
+  }
+  return `<div class="field"><label>${labelText}</label><input type="text" id="${id}" placeholder="${f.required?'':'optional'}"></div>`;
+}
+
+function updateComputedPreview(m){
+  const fn = COMPUTE_FNS[m.key];
+  const cf = m.fields.find(f=>f.computed);
+  if(!fn || !cf) return;
+  const vals = {};
+  m.fields.forEach(f=>{
+    if(f.computed) return;
+    const el = document.getElementById(`f-${m.key}-${f.key}`);
+    vals[f.key] = el ? el.value : "";
+  });
+  const outEl = document.getElementById(`f-${m.key}-${cf.key}`);
+  if(outEl) outEl.value = round2(fn(vals));
+}
+
+function buildMachinePanels(){
+  const wrap = document.getElementById("machine-panels");
+  wrap.innerHTML = MACHINES.map(m=>`
+    <div class="panel" id="panel-${m.key}">
+      <div class="banner">
+        Rows added here feed the <strong>${m.label}</strong> Actual QTY on the Dashboard automatically (sum of "${m.fields.find(f=>f.key===m.qtyField).label}").${FORMULA_NOTES[m.key] ? " "+FORMULA_NOTES[m.key] : ""}
+      </div>
+      <div class="entry-card">
+        <h3>
+          <span class="unit-badge" style="background:${UNIT_COLOR[m.unit]};">Unit ${m.unit}</span>
+          <span id="form-title-${m.key}">Add ${m.label} Entry</span>
+        </h3>
+        <form id="form-${m.key}">
+          <div class="form-row">
+            ${m.fields.map(f=>fieldInputHTML(m,f)).join("")}
+            <div class="field field-btns">
+              <button type="submit" class="primary-btn" id="submit-${m.key}">Add Row</button>
+              <button type="button" class="ghost-btn" id="cancel-${m.key}" style="display:none;">Cancel</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="filter-bar">${filterFieldsHTML(`mfilter-${m.key}`)}</div>
+      <div class="table-toolbar">
+        <div class="count-note" id="count-${m.key}"></div>
+        <div class="toolbar-actions">
+          <button type="button" class="ghost-btn" id="export-${m.key}">⬇ Export Excel</button>
+          <button type="button" class="ghost-btn" id="import-btn-${m.key}">⬆ Import Excel</button>
+          <input type="file" id="import-file-${m.key}" accept=".xlsx,.xls,.csv" style="display:none;">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="table-${m.key}">
+          ${smartTheadHTML(m.key, m.fields.map(f=>({key:f.key, label:f.label})))}
+          <tbody id="tbody-${m.key}"></tbody>
+        </table>
+      </div>
+    </div>
+  `).join("");
+
+  MACHINES.forEach(m=>{
+    const formEl = document.getElementById(`form-${m.key}`);
+    formEl.addEventListener("submit", e=>{
+      e.preventDefault();
+      submitMachineForm(m);
+    });
+    if(COMPUTE_FNS[m.key]){
+      formEl.addEventListener("input", ()=> updateComputedPreview(m));
+    }
+    document.getElementById(`cancel-${m.key}`).addEventListener("click", ()=> exitEdit(m));
+
+    wireFilterBar(`mfilter-${m.key}`, machineFilters[m.key], ()=> renderMachineTable(m));
+    wireSmartTableHeader(document.getElementById(`table-${m.key}`), ()=> renderMachineTable(m));
+
+    document.getElementById(`export-${m.key}`).addEventListener("click", ()=> exportMachineToExcel(m));
+    document.getElementById(`import-btn-${m.key}`).addEventListener("click", ()=> document.getElementById(`import-file-${m.key}`).click());
+    document.getElementById(`import-file-${m.key}`).addEventListener("change", e=>{
+      const file = e.target.files[0];
+      if(file) importMachineFromExcel(m, file);
+      e.target.value = "";
+    });
+  });
+}
+
+async function submitMachineForm(m){
+  const row = {};
+  for(const f of m.fields){
+    if(f.computed){ row[f.key] = null; continue; }
+    const el = document.getElementById(`f-${m.key}-${f.key}`);
+    let val = el.value;
+    if(f.type==="number"){ val = val===""? null : Number(val); }
+    else if(val === "") { val = null; }
+    if(f.required && (val===null || val==="")){
+      alert(`${f.label} is required.`);
+      el.focus();
+      return;
+    }
+    row[f.key] = val;
+  }
+  const cf = m.fields.find(f=>f.computed);
+  if(cf && COMPUTE_FNS[m.key]){ row[cf.key] = round2(COMPUTE_FNS[m.key](row)); }
+
+  const submitBtn = document.getElementById(`submit-${m.key}`);
+  const originalLabel = submitBtn.textContent;
+  const editId = editing[m.key];
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving…";
+
+  const {date, ...fields} = row;
+  try{
+    if(editId){
+      const { data, error } = await sb.from("machine_entries")
+        .update({entry_date: date||null, ...fields}).eq("id", editId).select().single();
+      if(error) throw error;
+      const idx = store.data[m.key].findIndex(r=>r.id===editId);
+      if(idx>-1) store.data[m.key][idx] = rowFromDb(data);
+      trackLastUpdated(data.updated_at); renderLastUpdated();
+    } else {
+      const { data, error } = await sb.from("machine_entries")
+        .insert({machine_key:m.key, unit:m.unit, entry_date: date||null, ...fields}).select().single();
+      if(error) throw error;
+      store.data[m.key].push(rowFromDb(data));
+      trackLastUpdated(data.updated_at); renderLastUpdated();
+    }
+  }catch(err){
+    alert("Could not save to Supabase:\n" + (err.message || err));
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalLabel;
+    return;
+  }
+
+  submitBtn.disabled = false;
+  if(editId){ exitEdit(m); } else { submitBtn.textContent = originalLabel; }
+
+  m.fields.forEach(f=>{
+    if(f.key !== "date"){ const fld = document.getElementById(`f-${m.key}-${f.key}`); if(fld) fld.value = ""; }
+  });
+
+  renderMachineTable(m);
+  renderDashboard();
+}
+
+function exitEdit(m){
+  editing[m.key] = null;
+  document.getElementById(`form-title-${m.key}`).textContent = `Add ${m.label} Entry`;
+  document.getElementById(`submit-${m.key}`).textContent = "Add Row";
+  document.getElementById(`cancel-${m.key}`).style.display = "none";
+}
+
+function startEditRow(m, rowId){
+  const row = store.data[m.key].find(r=>r.id===rowId);
+  if(!row) return;
+  editing[m.key] = rowId;
+  m.fields.forEach(f=>{
+    document.getElementById(`f-${m.key}-${f.key}`).value = row[f.key] ?? "";
+  });
+  updateComputedPreview(m);
+  document.getElementById(`form-title-${m.key}`).textContent = `Edit ${m.label} Entry`;
+  document.getElementById(`submit-${m.key}`).textContent = "Update Row";
+  document.getElementById(`cancel-${m.key}`).style.display = "inline-block";
+  document.getElementById(`panel-${m.key}`).scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function deleteRow(m, rowId){
+  if(!confirm("Delete this row?")) return;
+  try{
+    const { error } = await sb.from("machine_entries").delete().eq("id", rowId);
+    if(error) throw error;
+  }catch(err){
+    alert("Could not delete from Supabase:\n" + (err.message || err));
+    return;
+  }
+  store.data[m.key] = store.data[m.key].filter(r=>r.id!==rowId);
+  if(editing[m.key]===rowId) exitEdit(m);
+  renderMachineTable(m);
+  renderDashboard();
+}
+
+function cellDisplay(f, val){
+  if(val===null || val===undefined || val==="") return "—";
+  if(f.type==="date") return fmtDate(val);
+  if(f.type==="number") return fmt(val);
+  return val;
+}
+
+function renderMachineTable(m){
+  const tbody = document.getElementById(`tbody-${m.key}`);
+  const allRows = store.data[m.key] || [];
+  const filter = machineFilters[m.key];
+  const colState = columnStates[m.key];
+  const rows = allRows.filter(r=>
+    rowMatchesGenericFilter(r.date, filter) &&
+    Object.keys(colState.search).every(colKey=>{
+      const f = m.fields.find(ff=>ff.key===colKey);
+      return columnValueMatches(r[colKey], f ? cellDisplay(f, r[colKey]) : r[colKey], colState.search[colKey]);
+    })
+  );
+  const qtyLabel = m.fields.find(f=>f.key===m.qtyField).label;
+  const searchActive = Object.values(colState.search).some(v=>v && v.trim()!=="");
+
+  let countText = rows.length + " row" + (rows.length===1?"":"s") + " shown";
+  if(filter.mode !== "all" || searchActive){
+    const totalFiltered = rows.reduce((s,r)=> s + (Number(r[m.qtyField])||0), 0);
+    countText += ` (of ${allRows.length} total) · Filtered Total ${qtyLabel}: ${fmt(totalFiltered)}`;
+  } else {
+    countText += ` · Total ${qtyLabel}: ${fmt(machineActualUnfiltered(m.key))}`;
+  }
+  document.getElementById(`count-${m.key}`).textContent = countText;
+
+  if(rows.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="${m.fields.length+1}">${allRows.length===0 ? "No rows yet — add one above." : "No rows match this filter/search."}</td></tr>`;
+    return;
+  }
+
+  const isNumeric = colKey => { const f = m.fields.find(ff=>ff.key===colKey); return f && f.type==="number"; };
+  const sorted = colState.sort.col
+    ? sortByColumn(rows, colState.sort, (r,col)=>r[col], isNumeric)
+    : [...rows].sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+  tbody.innerHTML = sorted.map(r=>`
+    <tr>
+      ${m.fields.map(f=>`<td>${cellDisplay(f, r[f.key])}</td>`).join("")}
+      <td>
+        <button class="row-btn" data-action="edit" data-id="${r.id}">Edit</button>
+        <button class="row-btn danger" data-action="delete" data-id="${r.id}">Delete</button>
+      </td>
+    </tr>`).join("");
+
+  tbody.querySelectorAll("button[data-action]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      if(btn.dataset.action==="edit") startEditRow(m, btn.dataset.id);
+      else deleteRow(m, btn.dataset.id);
+    });
+  });
+}
+
+/* ---- Excel import/export per machine tab (item 1) ---- */
+function exportMachineToExcel(m){
+  const rows = store.data[m.key] || [];
+  const headers = m.fields.map(exportHeader);
+  const data = rows.map(r=>{
+    const obj = {};
+    m.fields.forEach(f=>{ obj[exportHeader(f)] = (r[f.key]===null || r[f.key]===undefined) ? "" : r[f.key]; });
+    return obj;
+  });
+  const ws = XLSX.utils.json_to_sheet(data, {header: headers});
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, m.label.slice(0,31));
+  XLSX.writeFile(wb, `BGSG_${m.label.replace(/\s+/g,"_")}_Export.xlsx`);
+}
+
+async function importMachineFromExcel(m, file){
+  let json;
+  try{
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, {type:"array", cellDates:true});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    json = XLSX.utils.sheet_to_json(ws, {defval:""});
+  }catch(err){
+    alert("Could not read that file:\n" + (err.message||err));
+    return;
+  }
+  if(json.length === 0){ alert("No rows found in the file."); return; }
+
+  const payload = [];
+  for(const rowObj of json){
+    const row = {};
+    for(const f of m.fields){
+      if(f.computed) continue; // recomputed below instead of trusting the file
+      const header = exportHeader(f);
+      let val = rowObj[header];
+      if(val === undefined || val === ""){ row[f.key] = null; continue; }
+      if(f.type === "date"){
+        row[f.key] = (val instanceof Date) ? val.toISOString().slice(0,10) : String(val).slice(0,10);
+      } else if(f.type === "number"){
+        row[f.key] = Number(val);
+      } else {
+        row[f.key] = String(val);
+      }
+    }
+    const cf = m.fields.find(f=>f.computed);
+    if(cf && COMPUTE_FNS[m.key]) row[cf.key] = round2(COMPUTE_FNS[m.key](row));
+    payload.push(row);
+  }
+
+  const required = m.fields.filter(f=>f.required);
+  const valid = payload.filter(row=> required.every(f=> row[f.key]!==null && row[f.key]!==undefined && row[f.key]!==""));
+  const skipped = payload.length - valid.length;
+
+  if(valid.length === 0){ alert("No valid rows to import — check that required columns (like "+required.map(f=>exportHeader(f)).join(", ")+") are filled in."); return; }
+  if(!confirm(`Import ${valid.length} row(s) into ${m.label}?` + (skipped>0 ? ` (${skipped} row(s) skipped — missing required fields)` : ""))) return;
+
+  const dbPayload = valid.map(row=>{
+    const {date, ...fields} = row;
+    return {machine_key:m.key, unit:m.unit, entry_date: date||null, ...fields};
+  });
+
+  try{
+    const { data, error } = await sb.from("machine_entries").insert(dbPayload).select();
+    if(error) throw error;
+    (data||[]).forEach(r=>{ store.data[m.key].push(rowFromDb(r)); trackLastUpdated(r.updated_at); });
+    renderLastUpdated();
+    renderMachineTable(m);
+    renderDashboard();
+    alert(`Imported ${data.length} row(s) into ${m.label}.`);
+  }catch(err){
+    alert("Import failed:\n" + (err.message||err));
+  }
+}
+
+/* ================= REALTIME (multi-device / multi-tab sync) ================= */
+function subscribeToRealtime(){
+  let refreshTimer = null;
+  const scheduleRefresh = ()=>{
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async ()=>{
+      try{
+        await fetchAllFromSupabase();
+        MACHINES.forEach(renderMachineTable);
+        renderScrapTable();
+        renderDashboard();
+      }catch(err){ console.error("Realtime refresh failed:", err); }
+    }, 400);
+  };
+  sb.channel("machine_entries_changes")
+    .on("postgres_changes", {event:"*", schema:"public", table:"machine_entries"}, scheduleRefresh)
+    .subscribe();
+  sb.channel("scrap_entries_changes")
+    .on("postgres_changes", {event:"*", schema:"public", table:"scrap_entries"}, scheduleRefresh)
+    .subscribe();
+}
+
+/* ================= INIT ================= */
+buildSidebar();
+buildScrapPanel();
+buildMachinePanels();
+initDashboardFilter();
+document.getElementById("dashboard-export").addEventListener("click", exportDashboardToExcel);
+
+(async function init(){
+  try{
+    setConnStatus("Connecting…", "connecting");
+    await migrateLocalStorageOnce();
+    await fetchAllFromSupabase();
+    setConnStatus("Connected to Supabase", "ok");
+    subscribeToRealtime();
+  }catch(err){
+    console.error(err);
+    setConnStatus("Offline — check connection", "error");
+  }
+  MACHINES.forEach(renderMachineTable);
+  renderScrapTable();
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
